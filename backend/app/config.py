@@ -1,0 +1,52 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
+
+    app_name: str = "Anime Tracker"
+    environment: str = "development"  # development | production
+    database_url: str = "sqlite+aiosqlite:///./anime_tracker.db"
+
+    # Fernet key used to encrypt third-party tokens at rest.
+    # Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    encryption_key: str = ""
+
+    session_days: int = 30
+    cookie_secure: bool = False
+
+    # Where the SPA lives (used for OAuth redirects back to the UI)
+    frontend_url: str = "http://localhost:5173"
+    # Public URL of this API (used to build OAuth redirect URIs)
+    api_url: str = "http://localhost:8000"
+
+    # Run the background scheduler inside the API process (handy for local dev / single-node deploys).
+    embedded_worker: bool = True
+
+    stremio_api_url: str = "https://api.strem.io/api"
+    stremio_poll_minutes: int = 5
+    watched_threshold: float = 0.85
+
+    anilist_graphql_url: str = "https://graphql.anilist.co"
+    anilist_client_id: str = ""
+    anilist_client_secret: str = ""
+
+    mal_client_id: str = ""
+    mal_client_secret: str = ""
+
+    id_map_url: str = "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json"
+
+    @property
+    def anilist_redirect_uri(self) -> str:
+        return f"{self.api_url}/api/integrations/anilist/callback"
+
+    @property
+    def mal_redirect_uri(self) -> str:
+        return f"{self.api_url}/api/integrations/mal/callback"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
