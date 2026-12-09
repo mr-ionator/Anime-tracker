@@ -126,8 +126,10 @@ async def add_entry(body: EntryCreate, user: CurrentUser, session: DB):
         await log_event(session, user.id, "added", "manual", f"Added {display_title(entry.anime)} to {body.status}",
                         entry.anime_id)
         if body.status == "completed" and entry.anime.episodes:
-            entry.status = "watching"
-            await set_status(session, user, entry, "completed")
+            # Added as already watched: fill episodes as backfill (all-time stats only), no extra events.
+            await set_progress(session, user, entry, entry.anime.episodes, source="backfill", push=False, events=False)
+            entry.status = "completed"
+            apply_status_dates(entry, "completed", datetime.now(timezone.utc))
     elif body.status != entry.status:
         await set_status(session, user, entry, body.status)
     if body.progress is not None:

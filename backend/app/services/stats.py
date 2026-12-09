@@ -19,6 +19,7 @@ class LogRow:
     watched_at: datetime
     minutes: float
     anime_id: int
+    source: str = ""
 
 
 @dataclass
@@ -90,6 +91,9 @@ def aggregate(
 ) -> dict:
     r_start, r_end = resolve_range(range_key, tz, now, start, end)
     by_anime = {e.anime_id: e for e in entries}
+    all_logs = logs
+    # Backfilled episodes ("I watched this before") have no real date: count them all-time only.
+    logs = [lg for lg in logs if lg.source != "backfill"]
     in_range = [lg for lg in logs if _in(lg.watched_at, r_start, r_end)]
 
     # Summary tiles
@@ -97,7 +101,7 @@ def aggregate(
         "range": _tiles(logs, entries, r_start, r_end),
         "this_month": _tiles(logs, entries, *resolve_range("month", tz, now)),
         "this_year": _tiles(logs, entries, *resolve_range("year", tz, now)),
-        "all_time": _tiles(logs, entries, None, now),
+        "all_time": _tiles(all_logs, entries, None, now),
     }
     summary["all_time"]["in_library"] = len(entries)
 
@@ -187,10 +191,10 @@ async def compute_stats(
     start: date | None = None, end: date | None = None,
 ) -> dict:
     logs = [
-        LogRow(r.watched_at, r.minutes or 0, r.anime_id)
+        LogRow(r.watched_at, r.minutes or 0, r.anime_id, r.source or "")
         for r in (
             await session.execute(
-                select(WatchLog.watched_at, WatchLog.minutes, WatchLog.anime_id).where(WatchLog.user_id == user.id)
+                select(WatchLog.watched_at, WatchLog.minutes, WatchLog.anime_id, WatchLog.source).where(WatchLog.user_id == user.id)
             )
         ).all()
     ]

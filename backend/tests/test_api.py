@@ -81,6 +81,10 @@ async def test_progress_status_and_stats(authed, seeded):
     # Marking completed fills the remaining episodes.
     e = (await c.patch(f"/api/library/{e['id']}", json={"status": "completed"})).json()
     assert e["progress"] == 12
+    stats = (await c.get("/api/stats")).json()
+    # 7 remaining episodes were filled in at once: all-time only, not this month.
+    assert stats["summary"]["all_time"]["episodes"] == 12
+    assert stats["summary"]["this_month"]["episodes"] == 5
     activity = (await c.get("/api/activity")).json()
     assert any(a["kind"] == "status" for a in activity)
 
@@ -104,7 +108,7 @@ def _item(item_id, video_id, offset, duration=1_440_000, name="Show", last="2026
 @respx.mock
 async def test_stremio_sync_end_to_end(authed, seeded, session):
     c = authed
-    user = await _connect_stremio(session)
+    user_id = (await _connect_stremio(session)).id
     meta = respx.post(f"{STREMIO}/datastoreMeta")
     get = respx.post(f"{STREMIO}/datastoreGet")
 
@@ -122,7 +126,7 @@ async def test_stremio_sync_end_to_end(authed, seeded, session):
     lib = (await c.get("/api/library")).json()["entries"]
     assert [(e["anime_id"], e["progress"], e["status"]) for e in lib] == [(1, 3, "watching")]
     # First sync only logs the episode we have evidence for.
-    logs = (await session.scalars(select(WatchLog.episode).where(WatchLog.user_id == user.id))).all()
+    logs = (await session.scalars(select(WatchLog.episode).where(WatchLog.user_id == user_id))).all()
     assert logs == [3]
 
     # Nothing changed => nothing fetched.
@@ -137,7 +141,7 @@ async def test_stremio_sync_end_to_end(authed, seeded, session):
     r = await c.post("/api/integrations/stremio/sync")
     assert r.json()["updated"] == ["Alpha → ep 4"]
     session.expire_all()
-    logs = (await session.scalars(select(WatchLog.episode).where(WatchLog.user_id == user.id))).all()
+    logs = (await session.scalars(select(WatchLog.episode).where(WatchLog.user_id == user_id))).all()
     assert sorted(logs) == [3, 4]
 
     # Needs-matching queue: link the unknown item to "Bravo" (id 2).
@@ -161,3 +165,20 @@ async def test_stremio_bad_token(authed):
     assert r.status_code == 400
     integrations = (await authed.get("/api/integrations")).json()
     assert integrations[0]["provider"] == "stremio" and not integrations[0]["connected"]
+
+
+async def test_adding_as_completed_is_backfill(authed, seeded):
+    await authed.post("/api/library", json={"anime_id": 2, "status": "completed"})
+    stats = (await authed.get("/api/stats")).json()
+    assert stats["summary"]["all_time"]["episodes"] == 24
+    assert stats["summary"]["this_month"]["episodes"] == 0
+    assert stats["summary"]["this_month"]["completed"] == 1
+
+
+async def test_upsert_media_dedupes_within_batch(session):
+    from app.services.anilist import upsert_media
+
+    m = {"id": 777, "title": {"english": "Dup"}, "genres": ["Action"]}
+    rows = await upsert_media(session, [m, dict(m, episodes=12), m])
+    await session.commit()
+    assert list(rows) == [777]

@@ -135,6 +135,8 @@ def _media_to_fields(m: dict) -> dict[str, Any]:
 async def upsert_media(session: AsyncSession, medias: list[dict]) -> dict[int, Anime]:
     """Insert or refresh catalog rows from AniList media objects."""
     out: dict[int, Anime] = {}
+    # The same media can appear several times in one response (e.g. as a relation and a recommendation).
+    medias = list({m["id"]: m for m in medias if m and m.get("id")}.values())
     if not medias:
         return out
     ids = [m["id"] for m in medias]

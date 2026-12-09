@@ -12,6 +12,8 @@ from app.db import engine, utcnow
 from app.models import Anime, Integration, PushQueue, RecCache, SyncEvent, User, UserAnime, WatchLog
 
 PUSH_DEBOUNCE_SECONDS = 20
+BACKFILL = "backfill"
+BACKFILL_GAP = 3  # completing more than this many episodes at once is treated as past viewing
 
 
 def display_title(anime: Anime) -> str:
@@ -156,8 +158,11 @@ async def set_status(session: AsyncSession, user: User, entry: UserAnime, status
     old = entry.status
     now = utcnow()
     if status == "completed" and entry.anime.episodes and entry.progress < entry.anime.episodes:
-        # Completing fills in the remaining episodes so stats include them.
-        await set_progress(session, user, entry, entry.anime.episodes, source=source, push=False)
+        # Completing fills in the remaining episodes. A big jump means "I watched this earlier" (backfill):
+        # it counts toward all-time totals but not toward this month's charts, streaks or binges.
+        gap = entry.anime.episodes - entry.progress
+        fill_source = BACKFILL if gap > BACKFILL_GAP else source
+        await set_progress(session, user, entry, entry.anime.episodes, source=fill_source, push=False, events=False)
     entry.status = status
     apply_status_dates(entry, status, now)
     await log_event(session, user.id, "status", source, f"{display_title(entry.anime)}: {old} → {status}", entry.anime_id)
