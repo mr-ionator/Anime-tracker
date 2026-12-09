@@ -94,6 +94,7 @@ async def set_progress(
     allow_decrease: bool = True,
     log_from: int | None = None,
     push: bool = True,
+    events: bool = True,
 ) -> bool:
     """Set progress, log newly watched episodes, auto-transition status. Returns True if anything changed.
 
@@ -137,6 +138,9 @@ async def set_progress(
     apply_status_dates(entry, entry.status, when)
 
     title = display_title(anime)
+    if not events:
+        await after_change(session, entry, push=push)
+        return True
     if new_progress > old:
         await log_event(session, user.id, "progress", source, f"{title}: episode {new_progress}", anime.id,
                         {"from": old, "to": new_progress})
