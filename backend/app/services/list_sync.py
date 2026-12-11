@@ -10,7 +10,13 @@ from app.db import utcnow
 from app.models import Integration, PushQueue, User, UserAnime
 from app.services import anilist, mal
 from app.services.crypto import decrypt, encrypt
-from app.services.progress import apply_status_dates, get_or_create_entry, log_event, mark_recs_stale, set_progress
+from app.services.progress import (
+    BACKFILL,
+    get_or_create_entry,
+    log_event,
+    mark_recs_stale,
+    set_progress,
+)
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 8
@@ -59,6 +65,13 @@ async def process_push_queue(session: AsyncSession, limit: int = 25) -> int:
         )
         if integ is None:
             await session.delete(job)
+            await session.commit()
+            continue
+        if integ.last_sync_at is None:
+            # Hold pushes until the first import has finished, so a fresh tracker can't overwrite
+            # higher progress already on the user's AniList/MAL list.
+            job.due_at = utcnow() + timedelta(minutes=1)
+            await session.commit()
             continue
         try:
             await _push_one(session, job, integ)
@@ -66,8 +79,9 @@ async def process_push_queue(session: AsyncSession, limit: int = 25) -> int:
             integ.last_sync_at = utcnow()
             integ.last_error = None
             done += 1
-        except (mal.MALAuthError,) as exc:
-            integ.last_error = "MyAnimeList authorization expired — reconnect it."
+        except (mal.MALAuthError, anilist.AniListAuthError) as exc:
+            name = "MyAnimeList" if job.provider == "mal" else "AniList"
+            integ.last_error = f"{name} authorization expired — reconnect it."
             await log_event(session, job.user_id, "error", job.provider, integ.last_error, job.anime_id, {"detail": str(exc)})
             await session.delete(job)
         except Exception as exc:  # noqa: BLE001
@@ -116,24 +130,41 @@ async def _import_entry(
     updated: datetime | None,
     source: str,
 ) -> bool:
-    """Merge an external entry into the library. Never lowers progress the user already has."""
+    """Merge an external entry into the library. Never lowers progress the user already has.
+
+    Dates come only from the external service: an import must not look like something watched today.
+    """
     entry, created = await get_or_create_entry(session, user.id, anime_id, status=status, source=source)
+    before_status = entry.status
+    before_started, before_completed, before_watched = entry.started_at, entry.completed_at, entry.last_watched_at
     changed = created
     if score and not entry.score:
         entry.score = score
         changed = True
-    if progress > entry.progress:
-        # Backdate the logged episodes to when the user actually watched them, if known.
-        when = completed or updated or started
-        await set_progress(session, user, entry, progress, source="import", watched_at=when, push=False, events=False)
+    advanced = progress > entry.progress
+    if advanced:
+        # With a known finish date the episodes are dated then; otherwise they only count all-time.
+        await set_progress(
+            session, user, entry, progress, source="import" if completed else BACKFILL,
+            watched_at=completed, push=False, events=False,
+        )
         changed = True
-    if created or entry.status == "plan_to_watch":
-        entry.status = status
-    entry.started_at = entry.started_at or started
-    if entry.status == "completed":
-        entry.completed_at = completed or entry.completed_at or updated
-    apply_status_dates(entry, entry.status, completed or updated or utcnow())
+    # The external status wins for new or not-yet-started entries, and when the service is further ahead.
+    entry.status = status if created or advanced or before_status == "plan_to_watch" else before_status
+    entry.started_at = before_started or started
+    entry.completed_at = (before_completed or completed) if entry.status == "completed" else None
+    if advanced:
+        known = [d for d in (before_watched, completed or updated) if d]
+        entry.last_watched_at = max(known) if known else None
     return changed
+
+
+async def _finish_import(session: AsyncSession, user: User, integ: Integration, message: str) -> None:
+    integ.last_sync_at = utcnow()  # also releases any held pushes
+    integ.last_error = None
+    await log_event(session, user.id, "import", integ.provider, message)
+    await mark_recs_stale(session, user.id)
+    await session.commit()
 
 
 async def import_anilist(session: AsyncSession, user: User, integ: Integration) -> int:
@@ -149,9 +180,7 @@ async def import_anilist(session: AsyncSession, user: User, integ: Integration) 
             _fuzzy_date(e.get("startedAt")), _fuzzy_date(e.get("completedAt")), updated, "anilist",
         ):
             count += 1
-    await log_event(session, user.id, "import", "anilist", f"Imported {count} entries from AniList")
-    await mark_recs_stale(session, user.id)
-    await session.commit()
+    await _finish_import(session, user, integ, f"Imported {count} entries from AniList")
     return count
 
 
@@ -185,9 +214,7 @@ async def import_mal(session: AsyncSession, user: User, integ: Integration) -> i
     msg = f"Imported {count} entries from MyAnimeList"
     if skipped:
         msg += f" ({skipped} not found on AniList)"
-    await log_event(session, user.id, "import", "mal", msg)
-    await mark_recs_stale(session, user.id)
-    await session.commit()
+    await _finish_import(session, user, integ, msg)
     return count
 
 

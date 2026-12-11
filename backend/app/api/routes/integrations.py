@@ -186,9 +186,12 @@ async def _new_state(session: DB, user_id: int, provider: str, verifier: str | N
     return state
 
 
-async def _consume_state(session: DB, state: str, provider: str) -> OAuthState:
+async def _consume_state(session: DB, state: str, provider: str, user_id: int) -> OAuthState:
     row = await session.get(OAuthState, state)
-    if row is None or row.provider != provider or row.created_at < utcnow() - timedelta(hours=1):
+    expired = row is not None and row.created_at < utcnow() - timedelta(hours=1)
+    # The signed-in user must be the one who started the flow, so nobody can be tricked into
+    # linking their AniList/MAL account to someone else's tracker.
+    if row is None or expired or row.provider != provider or row.user_id != user_id:
         raise HTTPException(400, "OAuth state expired — try connecting again")
     await session.delete(row)
     return row
@@ -211,10 +214,12 @@ async def anilist_connect(user: CurrentUser, session: DB):
 
 
 @router.get("/integrations/anilist/callback")
-async def anilist_callback(session: DB, code: str | None = None, state: str | None = None, error: str | None = None):
+async def anilist_callback(
+    user: CurrentUser, session: DB, code: str | None = None, state: str | None = None, error: str | None = None
+):
     if error or not code or not state:
         return _back_to_app("anilist", error or "cancelled")
-    row = await _consume_state(session, state, "anilist")
+    row = await _consume_state(session, state, "anilist", user.id)
     s = get_settings()
     async with httpx.AsyncClient(timeout=20) as client:
         resp = await client.post(ANILIST_TOKEN, json={
@@ -231,9 +236,11 @@ async def anilist_callback(session: DB, code: str | None = None, state: str | No
         return _back_to_app("anilist", "viewer_failed")
     expires = utcnow() + timedelta(seconds=int(data.get("expires_in", 31536000)))
     await _upsert(session, row.user_id, "anilist", encrypted_token=encrypt(token), encrypted_refresh=None,
-                  expires_at=expires, external_user_id=str(viewer["id"]), external_username=viewer["name"])
+                  expires_at=expires, external_user_id=str(viewer["id"]), external_username=viewer["name"],
+                  last_sync_at=None)
     await log_event(session, row.user_id, "connected", "anilist", f"Connected AniList ({viewer['name']})")
     await session.commit()
+    run_in_background("import-anilist", _import_job, row.user_id, "anilist")
     return _back_to_app("anilist")
 
 
@@ -247,10 +254,12 @@ async def mal_connect(user: CurrentUser, session: DB):
 
 
 @router.get("/integrations/mal/callback")
-async def mal_callback(session: DB, code: str | None = None, state: str | None = None, error: str | None = None):
+async def mal_callback(
+    user: CurrentUser, session: DB, code: str | None = None, state: str | None = None, error: str | None = None
+):
     if error or not code or not state:
         return _back_to_app("mal", error or "cancelled")
-    row = await _consume_state(session, state, "mal")
+    row = await _consume_state(session, state, "mal", user.id)
     try:
         data = await mal.exchange_code(code, row.code_verifier or "")
         profile = await mal.me(data["access_token"])
@@ -259,9 +268,10 @@ async def mal_callback(session: DB, code: str | None = None, state: str | None =
     await _upsert(session, row.user_id, "mal", encrypted_token=encrypt(data["access_token"]),
                   encrypted_refresh=encrypt(data["refresh_token"]) if data.get("refresh_token") else None,
                   expires_at=data["expires_at"], external_user_id=str(profile.get("id")),
-                  external_username=profile.get("name"))
+                  external_username=profile.get("name"), last_sync_at=None)
     await log_event(session, row.user_id, "connected", "mal", f"Connected MyAnimeList ({profile.get('name')})")
     await session.commit()
+    run_in_background("import-mal", _import_job, row.user_id, "mal")
     return _back_to_app("mal")
 
 
@@ -289,5 +299,8 @@ async def _import_job(session, user_id: int, provider: str):
     except Exception as exc:  # noqa: BLE001
         await session.rollback()
         await log_event(session, user_id, "error", provider, f"Import failed: {exc}"[:500])
+        failed = await _get(session, user_id, provider)
+        if failed is not None:
+            failed.last_error = "Import failed. Press “Import list” to retry; updates are paused until it works."
         await session.commit()
         raise

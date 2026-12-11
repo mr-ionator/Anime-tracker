@@ -49,7 +49,9 @@ def _token_expiry(data: dict) -> datetime:
 
 async def _token_request(form: dict) -> dict:
     s = get_settings()
-    form = {"client_id": s.mal_client_id, "client_secret": s.mal_client_secret, **form}
+    form = {"client_id": s.mal_client_id, **form}
+    if s.mal_client_secret:  # some MAL app types have no secret
+        form["client_secret"] = s.mal_client_secret
     async with httpx.AsyncClient(timeout=20) as client:
         resp = await client.post(TOKEN_URL, data=form)
     if resp.status_code >= 400:
@@ -107,7 +109,9 @@ async def delete_status(token: str, mal_id: int) -> None:
 async def fetch_user_list(token: str) -> list[dict]:
     """All entries of the user's anime list: [{"node": {...}, "list_status": {...}}]."""
     entries: list[dict] = []
-    url: str | None = f"{API}/users/@me/animelist?fields=list_status&limit=1000&nsfw=true"
+    # start_date / finish_date are only returned when requested by name.
+    fields = "list_status{status,score,num_episodes_watched,updated_at,start_date,finish_date}"
+    url: str | None = f"{API}/users/@me/animelist?fields={fields}&limit=1000&nsfw=true"
     async with httpx.AsyncClient(timeout=30) as client:
         while url:
             resp = await client.get(url, headers={"Authorization": f"Bearer {token}"})

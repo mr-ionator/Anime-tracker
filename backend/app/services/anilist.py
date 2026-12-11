@@ -50,6 +50,10 @@ class AniListError(Exception):
     pass
 
 
+class AniListAuthError(AniListError):
+    """The user's access token was rejected; they need to reconnect."""
+
+
 class _RateLimiter:
     """Simple sliding-window limiter; AniList allows ~30-90 req/min depending on load."""
 
@@ -92,6 +96,8 @@ async def graphql(query: str, variables: dict | None = None, token: str | None =
             raise AniListError(f"AniList returned HTTP {resp.status_code}") from exc
         if body.get("errors"):
             msg = "; ".join(e.get("message", "?") for e in body["errors"])
+            if token and ("Invalid token" in msg or "Unauthorized" in msg):
+                raise AniListAuthError(msg)
             raise AniListError(msg)
         return body.get("data") or {}
     raise AniListError("AniList rate limit exceeded")

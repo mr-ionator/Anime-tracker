@@ -5,6 +5,13 @@ _db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_db.name}"
 os.environ["EMBEDDED_WORKER"] = "false"
 os.environ["ENCRYPTION_KEY"] = ""
+# Override anything in a developer's .env so tests never use real credentials.
+os.environ["ANILIST_CLIENT_ID"] = "test-anilist-id"
+os.environ["ANILIST_CLIENT_SECRET"] = "test-anilist-secret"
+os.environ["MAL_CLIENT_ID"] = "test-mal-id"
+os.environ["MAL_CLIENT_SECRET"] = "test-mal-secret"
+os.environ["FRONTEND_URL"] = "http://app.test"
+os.environ["API_URL"] = "http://test"
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402

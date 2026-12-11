@@ -69,8 +69,14 @@ def _tiles(logs: list[LogRow], entries: list[EntryRow], start: datetime | None, 
     return {
         "episodes": len(sel),
         "hours": round(sum(lg.minutes for lg in sel) / 60, 1),
-        "completed": sum(1 for e in entries if e.status == "completed" and _in(e.completed_at, start, end)),
-        "started": sum(1 for e in entries if _in(e.started_at, start, end)),
+        # All-time counts include entries with no known date (e.g. imported ones).
+        "completed": sum(
+            1 for e in entries if e.status == "completed" and (start is None or _in(e.completed_at, start, end))
+        ),
+        "started": sum(
+            1 for e in entries
+            if (start is None and e.status != "plan_to_watch") or _in(e.started_at, start, end)
+        ),
         "anime_watched": len({lg.anime_id for lg in sel}),
     }
 

@@ -12,8 +12,8 @@ import { formatLabel, timeAgo } from "../lib/format";
 
 const META = {
   stremio: { name: "Stremio", blurb: "Pulls your watch progress every few minutes. Episodes you finish in Stremio update your tracker automatically." },
-  anilist: { name: "AniList", blurb: "Mirrors your status, progress and score to your AniList profile. Import your existing list in one click." },
-  mal: { name: "MyAnimeList", blurb: "Mirrors your status, progress and score to MyAnimeList. Import your existing list in one click." },
+  anilist: { name: "AniList", blurb: "Imports your existing list when you connect, then mirrors your status, progress and score to your AniList profile." },
+  mal: { name: "MyAnimeList", blurb: "Imports your existing list when you connect, then mirrors your status, progress and score to MyAnimeList." },
 } as const;
 
 function StatusLine({ i }: { i: IntegrationInfo }) {
@@ -244,7 +244,7 @@ export default function IntegrationsPage() {
           Welcome! Start by connecting Stremio below, or import your existing AniList / MAL list.
         </div>
       )}
-      {connected && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{META[connected as keyof typeof META]?.name ?? connected} connected.</div>}
+      {connected && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{META[connected as keyof typeof META]?.name ?? connected} connected. Importing your list now; check Activity in a minute.</div>}
       {error && <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">Couldn't connect {sp.get("provider")}: {error}</div>}
       {q.isLoading && <p className="text-ink-400">Loading…</p>}
       {byProvider.stremio && <StremioCard info={byProvider.stremio} />}
