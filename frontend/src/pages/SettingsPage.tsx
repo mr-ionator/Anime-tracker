@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
+import { openTutorial } from "../components/Tutorial";
 import { useMe } from "../hooks/queries";
 
 const ZONES: string[] = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? ["UTC"];
@@ -47,6 +48,9 @@ export default function SettingsPage() {
         </label>
         {save.error && <p className="text-sm text-rose-300">{save.error.message}</p>}
         {save.isSuccess && <p className="text-sm text-emerald-300">Saved.</p>}
+        <div className="border-t border-ink-800 pt-5">
+          <button className="btn-outline" onClick={openTutorial}>Replay tutorial</button>
+        </div>
       </div>
     </div>
   );

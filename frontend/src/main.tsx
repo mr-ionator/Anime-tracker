@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { ApiError } from "./api/client";
+import Tutorial from "./components/Tutorial";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -21,6 +22,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <App />
+        <Tutorial />
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,
