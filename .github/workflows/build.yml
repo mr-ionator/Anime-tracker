@@ -1,0 +1,59 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: pip install -e ".[dev]"
+        working-directory: backend
+      - run: pytest -q
+        working-directory: backend
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+        working-directory: frontend
+
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.13"
+      - name: Build APK
+        working-directory: android
+        env:
+          # Optional repository variable: your hosted address, baked into the app.
+          SERVER_URL: ${{ vars.SERVER_URL }}
+        run: |
+          set -o pipefail
+          gradle assembleDebug --stacktrace "-PserverUrl=$SERVER_URL" 2>&1 | tee build.log || {
+            # Surface the reason on the run's summary page.
+            grep -E -A6 "error:|What went wrong" build.log | head -30 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' | sed 's/^/::error::/'
+            exit 1
+          }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: anime-tracker-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

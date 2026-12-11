@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.mrionator.animetracker'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.mrionator.animetracker'
+        minSdk 26
+        targetSdk 36
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName '0.1.0'
+        // Build with -PserverUrl=https://your.domain to bake the address in.
+        // Without it, the app asks for the address on first launch.
+        buildConfigField 'String', 'SERVER_URL', "\"${project.findProperty('serverUrl') ?: ''}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

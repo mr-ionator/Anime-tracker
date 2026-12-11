@@ -41,7 +41,7 @@ function StremioCard({ info }: { info: IntegrationInfo }) {
     <div className="card p-5">
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#8a5aab] text-lg font-bold">S</div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-60">
           <h2 className="font-semibold">Stremio</h2>
           <p className="text-sm text-ink-400">{META.stremio.blurb}</p>
           <div className="mt-2 text-sm"><StatusLine i={info} /></div>
@@ -54,7 +54,7 @@ function StremioCard({ info }: { info: IntegrationInfo }) {
           )}
           {sync.error && <p className="mt-2 text-sm text-rose-300">{sync.error.message}</p>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {info.connected && (
             <>
               <button className="btn-primary" onClick={() => sync.mutate()} disabled={sync.isPending}>
@@ -109,7 +109,7 @@ function ListServiceCard({ info }: { info: IntegrationInfo }) {
         <div className={clsx("flex h-10 w-10 items-center justify-center rounded-lg text-sm font-bold", provider === "anilist" ? "bg-[#02a9ff]" : "bg-[#2e51a2]")}>
           {provider === "anilist" ? "AL" : "MAL"}
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-60">
           <h2 className="font-semibold">{meta.name}</h2>
           <p className="text-sm text-ink-400">{meta.blurb}</p>
           <div className="mt-2 text-sm"><StatusLine i={info} /></div>
@@ -118,7 +118,7 @@ function ListServiceCard({ info }: { info: IntegrationInfo }) {
           {importer.isSuccess && <p className="mt-2 text-sm text-emerald-300">Import started — check Activity in a minute.</p>}
           {(connect.error || importer.error) && <p className="mt-2 text-sm text-rose-300">{(connect.error || importer.error)!.message}</p>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {info.connected ? (
             <>
               <button className="btn-outline" onClick={() => importer.mutate()} disabled={importer.isPending}><Download size={15} /> Import list</button>

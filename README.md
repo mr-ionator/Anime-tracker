@@ -99,6 +99,41 @@ Signing out of Stremio invalidates the key.
    - `http://localhost:8000/api/integrations/mal/callback`
 3. Put the client id and secret in `.env`.
 
+## Android app
+
+`android/` is a small native shell that shows the web app served by your server. There is one
+UI codebase, so **a feature added to the website is in the Android app too** as soon as the
+server is updated. A new APK is only needed when something in `android/` changes.
+
+**Get the APK:** every push to `main` builds it on GitHub. Open the repo's **Actions** tab,
+pick the latest **Build** run and download `anime-tracker-apk`. Unzip it, copy the `.apk` to
+your phone and open it (Android will ask you to allow installing from that source).
+
+**Connect it:** on first launch, enter your server's address. A hosted server just needs its
+domain. To bake it in instead, set a repository variable named `SERVER_URL` on GitHub.
+
+**Testing against your own computer (Windows + WSL):** put the phone on the same Wi-Fi, find the
+computer's IPv4 address with `ipconfig`, then run in an *administrator* PowerShell:
+
+```powershell
+netsh interface portproxy add v4tov4 listenaddress=<PC-IP> listenport=8000 connectaddress=127.0.0.1 connectport=8000
+New-NetFirewallRule -DisplayName "Anime Tracker" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+```
+
+Then enter `<PC-IP>:8000` in the app. To undo:
+
+```powershell
+netsh interface portproxy delete v4tov4 listenaddress=<PC-IP> listenport=8000
+Remove-NetFirewallRule -DisplayName "Anime Tracker"
+```
+
+Linking AniList / MAL does not work in the app over a home-network address (their redirect goes
+to `localhost`). Link them in the computer's browser; it applies to the same account.
+
+These are debug builds: they allow plain `http`, and each is signed with a throwaway key, so
+uninstall the old app before installing a newer APK. Publishing on Google Play will need a
+release build signed with your own key, served over `https`.
+
 ## Production (Docker)
 
 ```bash

@@ -7,14 +7,17 @@ import {
   Home,
   Library,
   LogOut,
+  Menu,
   Plug,
   Settings,
   Tags,
 } from "lucide-react";
+import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { User } from "../api/types";
 import { useLists } from "../hooks/queries";
+import Modal from "./Modal";
 
 const NAV = [
   { to: "/", label: "Home", icon: Home, end: true },
@@ -30,6 +33,7 @@ export default function Layout({ user }: { user: User }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const lists = useLists();
+  const [more, setMore] = useState(false);
 
   async function logout() {
     await api.logout();
@@ -94,7 +98,7 @@ export default function Layout({ user }: { user: User }) {
 
       {/* mobile nav */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-ink-800 bg-ink-900 py-2 md:hidden">
-        {NAV.slice(0, 5).map(({ to, icon: Icon, end, label }) => (
+        {NAV.slice(0, 4).map(({ to, icon: Icon, end, label }) => (
           <NavLink
             key={to}
             to={to}
@@ -105,7 +109,28 @@ export default function Layout({ user }: { user: User }) {
             {label}
           </NavLink>
         ))}
+        <button className="flex flex-col items-center text-[10px] text-ink-400" onClick={() => setMore(true)}>
+          <Menu size={20} />
+          More
+        </button>
       </nav>
+
+      {more && (
+        <Modal title="More" onClose={() => setMore(false)}>
+          <div className="flex flex-col gap-1">
+            {[...NAV.slice(4), { to: "/settings", label: "Settings", icon: Settings }].map(({ to, label, icon: Icon }) => (
+              <NavLink key={to} to={to} onClick={() => setMore(false)} className="btn-ghost justify-start py-3">
+                <Icon size={18} />
+                {label}
+              </NavLink>
+            ))}
+            <button className="btn-ghost justify-start py-3" onClick={() => { setMore(false); logout(); }}>
+              <LogOut size={18} />
+              Sign out
+            </button>
+          </div>
+        </Modal>
+      )}
 
       <main className="min-w-0 flex-1 overflow-y-auto pb-20 md:pb-0">
         <div className="mx-auto max-w-7xl px-4 py-6 md:px-8">

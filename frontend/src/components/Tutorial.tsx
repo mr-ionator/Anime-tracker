@@ -116,11 +116,11 @@ export default function Tutorial() {
         </div>
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <button className="btn-ghost" onClick={close}>
           Skip tutorial
         </button>
-        <div className="flex gap-1.5" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
+        <div className="order-first flex w-full justify-center gap-1.5 sm:order-none sm:w-auto" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
           {STEPS.map((s, i) => (
             <button
               key={s.title}

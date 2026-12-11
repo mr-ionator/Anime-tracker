@@ -49,7 +49,8 @@ function useFilterState() {
 export default function ExplorePage() {
   const { filters, set, toggle, clear, active, applySection } = useFilterState();
   const options = useQuery({ queryKey: ["explore-filters"], queryFn: api.exploreFilters, staleTime: Infinity });
-  const [showFilters, setShowFilters] = useState(true);
+  // Open by default on wide screens; on phones they would push the results off screen.
+  const [showFilters, setShowFilters] = useState(() => window.matchMedia("(min-width: 768px)").matches);
   const [search, setSearch] = useState(filters.q);
   const [tagQuery, setTagQuery] = useState("");
   const [selectMode, setSelectMode] = useState(false);

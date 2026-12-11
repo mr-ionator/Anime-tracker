@@ -21,3 +21,11 @@ frontend/dist/
 .idea/
 .vscode/
 *.tsbuildinfo
+
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+*.apk
+*.keystore
+*.jks
