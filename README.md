@@ -109,6 +109,9 @@ server is updated. A new APK is only needed when something in `android/` changes
 pick the latest **Build** run and download `anime-tracker-apk`. Unzip it, copy the `.apk` to
 your phone and open it (Android will ask you to allow installing from that source).
 
+**Build it yourself:** with JDK 17 and the Android SDK installed, run `gradle assembleDebug` in
+`android/`. The APK ends up in `android/app/build/outputs/apk/debug/`.
+
 **Connect it:** on first launch, enter your server's address. A hosted server just needs its
 domain. To bake it in instead, set a repository variable named `SERVER_URL` on GitHub.
 
