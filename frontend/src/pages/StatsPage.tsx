@@ -122,7 +122,7 @@ export default function StatsPage() {
             <Big icon={<Clock size={14} />} label="All-time hours" value={d.summary.all_time.hours} sub={`${d.summary.all_time.episodes} episodes`} />
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Panel title="Last 12 months" className="lg:col-span-2">
               <div className="mb-2 flex gap-1.5">
                 {(["hours", "episodes"] as const).map((m) => (
@@ -149,7 +149,7 @@ export default function StatsPage() {
                   <Tooltip contentStyle={tooltipStyle} formatter={(v, n) => [v, statusLabel(n as never)]} />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="mt-2 grid grid-cols-2 gap-1 text-xs">
+              <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
                 {STATUSES.map((s) => (
                   <div key={s.value} className="flex items-center gap-1.5 text-ink-300">
                     <span className={clsx("h-2 w-2 rounded-full", s.color)} />

@@ -67,7 +67,7 @@ export default function AnimeCard({ anime, reason, footer, selectable, selected,
           )}
         </div>
         <div className="p-2.5">
-          <div className="line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-tight">{anime.title}</div>
+          <div className="line-clamp-2 min-h-10 text-sm font-medium leading-5">{anime.title}</div>
           <div className="mt-1 truncate text-[11px] text-ink-400">
             {[formatLabel(anime.format), anime.season_year, anime.episodes ? `${anime.episodes} eps` : null]
               .filter(Boolean)

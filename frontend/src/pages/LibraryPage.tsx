@@ -137,7 +137,7 @@ export default function LibraryPage() {
                   <Poster anime={a} className="h-full w-full" />
                 </Link>
                 <div className="min-w-0 flex-1">
-                  <Link to={`/anime/${a.id}`} className="block truncate text-sm font-medium hover:text-violet-200">{a.title}</Link>
+                  <Link to={`/anime/${a.id}`} className="line-clamp-2 text-sm font-medium hover:text-violet-200 sm:line-clamp-1">{a.title}</Link>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-400">
                     <span>{statusLabel(e.status)}</span>
                     <span>· {formatLabel(a.format)}</span>

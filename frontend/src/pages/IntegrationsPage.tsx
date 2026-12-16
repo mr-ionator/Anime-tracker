@@ -72,7 +72,7 @@ function StremioCard({ info }: { info: IntegrationInfo }) {
           <h3 className="mb-2 text-sm font-semibold">Paste your Stremio auth key</h3>
           <ol className="mb-3 list-decimal space-y-1 pl-5 text-sm text-ink-300">
             <li>Open <a className="text-violet-300 underline" href="https://web.stremio.com" target="_blank" rel="noreferrer">web.stremio.com</a> and sign in.</li>
-            <li>Open DevTools (F12) → <b>Console</b>, and run: <code className="rounded bg-ink-800 px-1.5 py-0.5 text-xs">JSON.parse(localStorage.getItem("profile")).auth.key</code></li>
+            <li>Open DevTools (F12) → <b>Console</b>, and run: <code className="break-all rounded bg-ink-800 px-1.5 py-0.5 text-xs">JSON.parse(localStorage.getItem("profile")).auth.key</code></li>
             <li>Copy the value it prints (without quotes) and paste it below.</li>
           </ol>
           <p className="mb-3 text-xs text-ink-400">

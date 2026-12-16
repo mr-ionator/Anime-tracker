@@ -58,6 +58,8 @@ if FRONTEND_DIST.exists():
         if path.startswith("api/"):
             raise HTTPException(404, "Not found")
         candidate = FRONTEND_DIST / path
-        if path and candidate.is_file() and FRONTEND_DIST in candidate.resolve().parents:
+        if path and path != "index.html" and candidate.is_file() and FRONTEND_DIST in candidate.resolve().parents:
             return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        # Always revalidate the page itself, so browsers and the Android app pick up new releases at once.
+        # (The files under /assets have content hashes in their names, so they are safe to cache.)
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})

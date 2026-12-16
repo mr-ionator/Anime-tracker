@@ -31,7 +31,7 @@ function ListRow({ list, onMove, first, last }: { list: UserList; onMove: (dir: 
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-3">
       <span className="h-3 w-3 rounded-full" style={{ background: list.color }} />
-      <input className="input max-w-xs flex-1" value={name} onChange={(e) => setName(e.target.value)}
+      <input className="input min-w-40 max-w-xs flex-1" value={name} onChange={(e) => setName(e.target.value)}
         onBlur={() => name.trim() && name !== list.name && update.mutate({ name: name.trim() })} />
       <ColorPicker value={list.color} onChange={(c) => update.mutate({ color: c })} />
       <Link to={`/library?list=${list.id}`} className="text-sm text-violet-300 hover:underline">{list.count} anime</Link>
@@ -77,7 +77,7 @@ export default function ListsPage() {
           await create.mutateAsync({ name: name.trim(), color });
           setName("");
         }}>
-        <input className="input max-w-xs flex-1" placeholder="New list name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="input min-w-40 max-w-xs flex-1" placeholder="New list name" value={name} onChange={(e) => setName(e.target.value)} />
         <ColorPicker value={color} onChange={setColor} />
         <button className="btn-primary" disabled={!name.trim() || create.isPending}><Plus size={15} /> Create list</button>
         {create.error && <p className="w-full text-xs text-rose-300">{create.error.message}</p>}
