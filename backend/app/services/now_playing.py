@@ -88,3 +88,17 @@ def remaining_episodes(anime: Anime, episode: int) -> tuple[int | None, str]:
     if anime.episodes:
         return max(0, anime.episodes - episode), "season"
     return None, "season"
+
+
+async def live(session: AsyncSession, user_id: int, anime_id: int, episode: int, video_id: str,
+               started: datetime, ends: datetime, *, source: str) -> None:
+    """A service that reports start and expected end (Trakt): position comes from the clock."""
+    np = await session.get(NowPlaying, user_id)
+    if np is None:
+        np = NowPlaying(user_id=user_id)
+        session.add(np)
+    np.anime_id, np.episode, np.video_id, np.source = anime_id, episode, video_id, source
+    np.started_at = np.position_at = started
+    np.position_s, np.paused = 0.0, False
+    np.duration_s = max(60.0, (ends - started).total_seconds())
+    np.updated_at = utcnow()

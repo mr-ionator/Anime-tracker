@@ -133,7 +133,8 @@ export const api = {
   syncStremio: () =>
     post<{ checked: number; changed: number; updated: string[]; unmatched: number }>("/integrations/stremio/sync"),
   disconnect: (provider: string) => del(`/integrations/${provider}`),
-  oauthUrl: (provider: "anilist" | "mal") => get<{ url: string }>(`/integrations/${provider}/connect`),
+  oauthUrl: (provider: string) => get<{ url: string }>(`/integrations/${provider}/connect`),
+  trackerSync: (provider: string) => post<{ updated: number }>(`/integrations/${provider}/sync`),
   importList: (provider: "anilist" | "mal") => post(`/integrations/${provider}/import`),
   stremioItems: (status: string) => get<StremioItem[]>(`/stremio/items${qs({ status })}`),
   matchItem: (id: number, anime_id: number, episode_offset = 0) =>

@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     mal_client_id: str = ""
     mal_client_secret: str = ""
 
+    # Trakt: https://trakt.tv/oauth/applications  Simkl: https://simkl.com/settings/developer/
+    trakt_client_id: str = ""
+    trakt_client_secret: str = ""
+    simkl_client_id: str = ""
+    simkl_client_secret: str = ""
+
     google_client_id: str = ""
     google_client_secret: str = ""
 
@@ -55,6 +61,9 @@ class Settings(BaseSettings):
     # Episode lists for the addon come from the community Anime Kitsu addon when it answers.
     kitsu_addon_url: str = "https://anime-kitsu.strem.fun"
     id_map_url: str = "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json"
+
+    def tracker_redirect_uri(self, provider: str) -> str:
+        return f"{self.api_url}/api/integrations/{provider}/callback"
 
     @property
     def google_redirect_uri(self) -> str:

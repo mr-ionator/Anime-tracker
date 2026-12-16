@@ -15,7 +15,53 @@ const META = {
   stremio: { name: "Stremio", blurb: "Pulls your watch progress every few minutes. Episodes you finish in Stremio update your tracker automatically." },
   anilist: { name: "AniList", blurb: "Imports your existing list when you connect, then mirrors your status, progress and score to your AniList profile." },
   mal: { name: "MyAnimeList", blurb: "Imports your existing list when you connect, then mirrors your status, progress and score to MyAnimeList." },
+  trakt: { name: "Trakt", blurb: "Brings in anime you watch in apps that report to Trakt (Kodi addons, Plex, Jellyfin, Infuse and more), including what's playing right now." },
+  simkl: { name: "Simkl", blurb: "Brings in anime progress from apps and browser extensions that report to Simkl, including Netflix and Crunchyroll on a computer." },
 } as const;
+
+const TRACKER_STYLE = { trakt: ["bg-[#9f42c6]", "T"], simkl: ["bg-[#0b0f10] border border-ink-600", "S"] } as const;
+
+/** Trakt / Simkl: read-only sources of watch progress. */
+function TrackerCard({ info }: { info: IntegrationInfo }) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateLibrary();
+  const provider = info.provider as "trakt" | "simkl";
+  const meta = META[provider];
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["integrations"] }); invalidate(); };
+  const connect = useMutation({ mutationFn: () => api.oauthUrl(provider), onSuccess: ({ url }) => { window.location.href = url; } });
+  const sync = useMutation({ mutationFn: () => api.trackerSync(provider), onSuccess: refresh });
+  const disconnect = useMutation({ mutationFn: () => api.disconnect(provider), onSuccess: refresh });
+  const [style, letter] = TRACKER_STYLE[provider];
+  return (
+    <div className="card p-5">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className={clsx("flex h-10 w-10 items-center justify-center rounded-lg text-lg font-bold", style)}>{letter}</div>
+        <div className="min-w-0 flex-1 basis-60">
+          <h2 className="font-semibold">{meta.name}</h2>
+          <p className="text-sm text-ink-400">{meta.blurb}</p>
+          <div className="mt-2 text-sm"><StatusLine i={info} /></div>
+          {info.last_error && <p className="mt-2 flex items-center gap-1.5 text-sm text-amber-300"><AlertTriangle size={14} /> {info.last_error}</p>}
+          {!info.configured && <p className="mt-2 text-xs text-ink-400">Not set up on this server yet (set {provider.toUpperCase()}_CLIENT_ID / _SECRET).</p>}
+          {sync.isSuccess && <p className="mt-2 text-sm text-emerald-300">Synced: {sync.data.updated} update(s).</p>}
+          {(connect.error || sync.error) && <p className="mt-2 text-sm text-rose-300">{(connect.error || sync.error)!.message}</p>}
+          {provider === "simkl" && info.connected && (
+            <p className="mt-2 text-xs text-ink-400">Progress data from <a className="text-violet-300 hover:underline" href="https://simkl.com" target="_blank" rel="noreferrer">Simkl</a>.</p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {info.connected ? (
+            <>
+              <button className="btn-outline" onClick={() => sync.mutate()} disabled={sync.isPending}><RefreshCw size={15} className={clsx(sync.isPending && "animate-spin")} /> Sync now</button>
+              <button className="btn-danger" onClick={() => confirm(`Disconnect ${meta.name}?`) && disconnect.mutate()}><Unplug size={15} /></button>
+            </>
+          ) : (
+            <button className="btn-primary" disabled={!info.configured || connect.isPending} onClick={() => connect.mutate()}>Connect</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function StatusLine({ i }: { i: IntegrationInfo }) {
   if (!i.connected) return <span className="text-ink-400">Not connected</span>;
@@ -279,7 +325,7 @@ export default function IntegrationsPage() {
           Welcome! Start by connecting Stremio below, or import your existing AniList / MAL list.
         </div>
       )}
-      {connected && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{META[connected as keyof typeof META]?.name ?? connected} connected. Importing your list now; check Activity in a minute.</div>}
+      {connected && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{META[connected as keyof typeof META]?.name ?? connected} connected. Bringing in your progress now; check Activity in a minute.</div>}
       {error && <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">Couldn't connect {sp.get("provider")}: {error}</div>}
       {q.isLoading && <p className="text-ink-400">Loading…</p>}
       {byProvider.stremio && <StremioCard info={byProvider.stremio} />}
@@ -287,6 +333,10 @@ export default function IntegrationsPage() {
       {byProvider.stremio?.connected && <MatchingQueue />}
       {byProvider.anilist && <ListServiceCard info={byProvider.anilist} />}
       {byProvider.mal && <ListServiceCard info={byProvider.mal} />}
+      <h2 className="pt-3 text-lg font-semibold">More ways to track</h2>
+      <p className="-mt-3 text-sm text-ink-400">If you watch outside Stremio, connect the service your player already reports to.</p>
+      {byProvider.trakt && <TrackerCard info={byProvider.trakt} />}
+      {byProvider.simkl && <TrackerCard info={byProvider.simkl} />}
     </div>
   );
 }

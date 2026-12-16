@@ -13,7 +13,7 @@ from app.config import get_settings
 from app.db import utcnow
 from app.models import Anime, Integration, OAuthState, PushQueue, StremioItem, User
 from app.schemas import MatchIn, StremioConnect, StremioLinkIn, anime_to_dict
-from app.services import accounts, anilist, mal, oauth, stremio
+from app.services import accounts, anilist, mal, oauth, stremio, trackers
 from app.services.crypto import encrypt, new_token
 from app.services.list_sync import clear_queue_for, import_anilist, import_mal
 from app.services.progress import log_event
@@ -60,9 +60,10 @@ async def list_integrations(user: CurrentUser, session: DB):
             StremioItem.user_id == user.id, StremioItem.match_status == "unmatched"
         )
     )
-    configured = {"stremio": True, "anilist": bool(s.anilist_client_id), "mal": bool(s.mal_client_id)}
+    configured = {"stremio": True, "anilist": bool(s.anilist_client_id), "mal": bool(s.mal_client_id),
+                  "trakt": trackers.configured("trakt"), "simkl": trackers.configured("simkl")}
     out = []
-    for provider in ("stremio", "anilist", "mal"):
+    for provider in ("stremio", "anilist", "mal", "trakt", "simkl"):
         i = rows.get(provider)
         out.append({
             "provider": provider,
@@ -390,3 +391,57 @@ async def _import_job(session, user_id: int, provider: str):
             failed.last_error = "Import failed. Press “Import list” to retry; updates are paused until it works."
         await session.commit()
         raise
+
+
+# ---------------------------------------------------------------- Trakt and Simkl (read-only tracking sources)
+
+
+def _tracker(provider: str) -> str:
+    if provider not in trackers.NAMES:
+        raise HTTPException(404, "Unknown service")
+    return provider
+
+
+@router.get("/integrations/{provider}/connect")
+async def tracker_connect(provider: str, user: CurrentUser, session: DB):
+    provider = _tracker(provider)
+    if not trackers.configured(provider):
+        raise HTTPException(400, f"{trackers.NAMES[provider]} is not set up on this server yet")
+    verifier = new_token(64)[:96] if provider == "simkl" else None
+    state = await oauth.new_state(session, user.id, provider, verifier)
+    return {"url": trackers.authorize_url(provider, state, verifier)}
+
+
+@router.get("/integrations/{provider}/callback")
+async def tracker_callback(provider: str, user: OptionalUser, session: DB, code: str | None = None,
+                           state: str | None = None, error: str | None = None, iss: str | None = None):
+    provider = _tracker(provider)
+    if error or not code or not state:
+        return _back_to_app(provider, error or "cancelled")
+    if provider == "simkl" and iss != trackers.SIMKL_ISSUER:
+        return _back_to_app(provider, "wrong_issuer")
+    row = await _consume_state(session, state, provider, user)
+    try:
+        tokens = await trackers.exchange_code(provider, code, row.code_verifier)
+    except trackers.TrackerError:
+        return _back_to_app(provider, "token_exchange_failed")
+    account_id, name = await trackers.account(provider, tokens["access_token"])
+    await _upsert(session, row.user_id, provider, external_user_id=account_id, external_username=name,
+                  last_sync_at=None, sync_state=None, **trackers.token_fields(tokens))
+    await log_event(session, row.user_id, "connected", provider,
+                    f"Connected {trackers.NAMES[provider]}" + (f" ({name})" if name else ""))
+    await session.commit()
+    run_in_background(f"{provider}-first-sync", _tracker_job, row.user_id, provider)
+    return _back_to_app(provider)
+
+
+async def _tracker_job(session, user_id: int, provider: str) -> None:
+    await trackers.sync(session, user_id, provider)
+
+
+@router.post("/integrations/{provider}/sync")
+async def tracker_sync_now(provider: str, user: CurrentUser, session: DB):
+    summary = await trackers.sync(session, user.id, _tracker(provider))
+    if summary.error:
+        raise HTTPException(400, summary.error)
+    return {"updated": summary.updated}

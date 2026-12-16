@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base, UTCDateTime, utcnow
 
-PROVIDERS = ("stremio", "anilist", "mal")
+PROVIDERS = ("stremio", "anilist", "mal", "trakt", "simkl")
 
 
 class Integration(Base):
@@ -23,6 +23,8 @@ class Integration(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_sync_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     last_error: Mapped[str | None] = mapped_column(String(500))
+    # Where the last sync stopped (e.g. Trakt/Simkl activity timestamps), so the next one asks only for changes.
+    sync_state: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

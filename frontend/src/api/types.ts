@@ -188,6 +188,7 @@ export interface ActivityEvent {
   source: string;
   message: string;
   created_at: string;
+  url?: string | null;
   anime: Anime | null;
 }
 

@@ -35,6 +35,8 @@ On the server, `git clone` this repository, `cp .env.example .env` and fill in:
 | `GOOGLE_CLIENT_ID` / `SECRET` | [Google Cloud credentials](https://console.cloud.google.com/apis/credentials): OAuth client, *Web application*, redirect `PUBLIC_URL/api/auth/google/callback`. Publish the consent screen, or only test users can sign in |
 | `ANILIST_CLIENT_ID` / `SECRET` | [AniList developer settings](https://anilist.co/settings/developer), redirect `PUBLIC_URL/api/integrations/anilist/callback`. One redirect per client, so make a separate one for local development |
 | `MAL_CLIENT_ID` / `SECRET` | [MAL API config](https://myanimelist.net/apiconfig), type *web*, redirect `PUBLIC_URL/api/integrations/mal/callback` |
+| `TRAKT_CLIENT_ID` / `SECRET` (optional) | [Trakt apps](https://trakt.tv/oauth/applications), redirect `PUBLIC_URL/api/integrations/trakt/callback` |
+| `SIMKL_CLIENT_ID` / `SECRET` (optional) | [Simkl developer settings](https://simkl.com/settings/developer/), redirect `PUBLIC_URL/api/integrations/simkl/callback`. Free until the app earns US$150 a month; then Simkl requires a commercial licence |
 | `SMTP_*`, `EMAIL_FROM` | an email service such as Resend or Brevo (verify your domain with it) |
 | `SUPPORT_EMAIL` | a contact address for the privacy page. It is public, so don't use a personal one |
 

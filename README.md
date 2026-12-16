@@ -8,6 +8,7 @@ A multi-user anime tracker that syncs automatically from **Stremio** and mirrors
   - Add an anime from any card in one click, or select several and add them all at once.
 - **Sign in** with email (with password reset), Google, AniList or MyAnimeList. Signing up with AniList or MAL imports your list.
 - **Stremio addon**: your lists (Watching, Plan to Watch, On Hold, Completed, Dropped) as rows on Stremio's home screen, and a live **Now watching** card in the app with a seek bar, when the episode ends and when you'd finish the season if you binged it.
+- **Trakt and Simkl**: progress from players that already report to them (Kodi, Plex, Jellyfin, Infuse, Simkl's Netflix/Crunchyroll extension), including what's playing now on Trakt.
 - **Stremio sync**: sign in to Stremio once. Every few minutes the tracker checks what you've watched in Stremio and updates your progress.
   - Anime from the Anime Kitsu addon are matched exactly.
   - Anime from Cinemeta (IMDb ids) are matched through the [Fribb/anime-lists](https://github.com/Fribb/anime-lists) ID mapping where possible.

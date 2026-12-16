@@ -150,6 +150,8 @@ async def activity(user: CurrentUser, session: DB, limit: int = 50, before: int 
             "source": e.source,
             "message": e.message,
             "created_at": e.created_at.isoformat(),
+            # A link back to the source, where its terms ask for one (Simkl).
+            "url": (e.data or {}).get("url") if isinstance(e.data, dict) else None,
             "anime": anime_to_dict(animes[e.anime_id]) if e.anime_id in animes else None,
         }
         for e in events

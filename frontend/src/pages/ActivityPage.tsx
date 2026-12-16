@@ -40,7 +40,9 @@ export default function ActivityPage() {
                 <div className="h-12 w-9 rounded bg-ink-800" />
               )}
               <div className="min-w-0 flex-1">
-                <div className={clsx("text-sm", e.kind === "error" && "text-rose-300", e.kind === "match_needed" && "text-amber-200")}>{e.message}</div>
+                <div className={clsx("text-sm", e.kind === "error" && "text-rose-300", e.kind === "match_needed" && "text-amber-200")}>{e.message}
+                  {e.url && <> · <a className="text-violet-300 hover:underline" href={e.url} target="_blank" rel="noreferrer">View on Simkl</a></>}
+                </div>
                 <div className="mt-0.5 text-xs text-ink-400">{timeAgo(e.created_at)}</div>
               </div>
               <span className={clsx("rounded-md px-2 py-0.5 text-[11px] capitalize", SOURCE_STYLE[e.source] ?? SOURCE_STYLE.manual)}>{e.source}</span>

@@ -87,6 +87,36 @@ async def _sync_one(uid: int, gate: asyncio.Semaphore) -> None:
             await session.commit()
 
 
+async def tick_trackers(session: AsyncSession) -> None:
+    """Trakt every 2 minutes (every minute while it reports something playing), Simkl every 5."""
+    from app.services import trackers
+
+    now = utcnow()
+    trakt_live = select(NowPlaying.user_id).where(NowPlaying.source == "trakt")
+    due = or_(
+        Integration.last_sync_at.is_(None),
+        and_(Integration.provider == "simkl", Integration.last_sync_at < now - timedelta(minutes=5)),
+        and_(Integration.provider == "trakt", Integration.last_sync_at < now - timedelta(minutes=2)),
+        and_(Integration.provider == "trakt", Integration.user_id.in_(trakt_live),
+             Integration.last_sync_at < now - timedelta(seconds=55)),
+    )
+    rows = (await session.execute(
+        select(Integration.user_id, Integration.provider)
+        .where(Integration.provider.in_(("trakt", "simkl")), Integration.enabled.is_(True), due)
+        .order_by(Integration.last_sync_at.asc().nulls_first()).limit(500)
+    )).all()
+    gate = asyncio.Semaphore(1 if session.bind.dialect.name == "sqlite" else 10)
+
+    async def one(uid: int, provider: str) -> None:
+        async with gate, SessionLocal() as s:
+            try:
+                await trackers.sync(s, uid, provider)
+            except Exception:  # noqa: BLE001
+                log.exception("%s sync failed for user %s", provider, uid)
+
+    await asyncio.gather(*(one(uid, p) for uid, p in rows))
+
+
 async def tick_push(session: AsyncSession) -> None:
     from app.services.list_sync import process_push_queue
 
@@ -137,6 +167,7 @@ async def tick_cleanup(session: AsyncSession) -> None:
 JOBS: list[tuple[str, Callable[[AsyncSession], Awaitable[None]], int]] = [
     ("idmap", tick_idmap, 3600),
     ("stremio", tick_stremio, 60),
+    ("trackers", tick_trackers, 60),
     ("push", tick_push, 15),
     ("recs", tick_recs, 30),
     ("cleanup", tick_cleanup, 6 * 3600),
