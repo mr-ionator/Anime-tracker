@@ -1,6 +1,6 @@
 import hashlib
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import select
@@ -10,7 +10,8 @@ from app.api.routes.library import list_ids_for
 from app.db import utcnow
 from app.models import Anime, AnimeRelation, UserAnime
 from app.schemas import anime_to_dict, entry_to_dict, media_to_dict
-from app.services import anilist
+from app.services import anilist, mal_catalog
+from app.services.mal import MALError
 from app.services.cache import cached
 
 router = APIRouter(prefix="/api", tags=["explore"])
@@ -43,8 +44,39 @@ async def explore_filters(user: CurrentUser, session: DB):
     return await cached(session, "explore:filters", 24 * 3600, anilist.filter_options)
 
 
+Source = Literal["anilist", "mal"]
+
+
+async def _mal_sections(session: DB, user_id: int) -> list[dict]:
+    season, year = anilist.current_season()
+    nseason, nyear = anilist.next_season()
+    specs = {
+        "top_airing": ("Top airing", {"status": "RELEASING", "sort": "score"}),
+        "this_season": (f"Popular this season · {season.title()} {year}",
+                        {"season": season, "year": year, "sort": "popularity"}),
+        "next_season": (f"Upcoming · {nseason.title()} {nyear}",
+                        {"season": nseason, "year": nyear, "sort": "popularity"}),
+        "popular": ("Most popular", {"sort": "popularity"}),
+        "top_rated": ("Top rated", {"sort": "score"}),
+    }
+    out = []
+    for key, (title, filters) in specs.items():
+        async def produce(f=filters):
+            return (await mal_catalog.browse(session, per_page=18, **f))[0]
+
+        try:
+            cards = await cached(session, _key(f"explore:mal:section:{key}:", filters), 3600, produce)
+        except MALError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        await session.commit()
+        out.append({"key": key, "title": title, "filters": filters, "items": await annotate(session, user_id, cards)})
+    return out
+
+
 @router.get("/explore/sections")
-async def explore_sections(user: CurrentUser, session: DB):
+async def explore_sections(user: CurrentUser, session: DB, source: Source = "anilist"):
+    if source == "mal":
+        return await _mal_sections(session, user.id)
     season, year = anilist.current_season()
     nseason, nyear = anilist.next_season()
     specs = {
@@ -92,7 +124,14 @@ async def explore_search(
     sort: str | None = None,
     page: int = 1,
     per_page: int = 30,
+    source: Source = "anilist",
 ):
+    notice = None
+    if source == "mal":
+        if not any((genres, tags, min_score, max_score, min_episodes, max_episodes, studio)):
+            return await _mal_search(session, user.id, q=q, season=season, year=year, formats=formats, status=status,
+                                     sort=sort, hide_library=hide_library, page=page, per_page=per_page)
+        notice = "MyAnimeList can't filter by genre, tag, score, episodes or studio, so these results are from AniList."
     exclude: list[int] = []
     if hide_library:
         exclude = list((await session.scalars(select(UserAnime.anime_id).where(UserAnime.user_id == user.id))).all())
@@ -122,7 +161,26 @@ async def explore_search(
     items = await annotate(session, user.id, [media_to_dict(m) for m in result["media"]])
     info = result["page_info"]
     return {"items": items, "page": info.get("currentPage", page), "has_next": info.get("hasNextPage", False),
-            "total": info.get("total")}
+            "total": info.get("total"), "notice": notice}
+
+
+async def _mal_search(session: DB, user_id: int, *, hide_library: bool, page: int, per_page: int, **filters) -> dict:
+    per_page = max(1, min(per_page, 50))
+
+    async def produce():
+        cards, has_next = await mal_catalog.browse(session, page=page, per_page=per_page, **filters)
+        return {"cards": cards, "has_next": has_next}
+
+    try:
+        result = await cached(session, _key("explore:mal:search:", {**filters, "page": page, "per_page": per_page}),
+                              1800, produce)
+    except MALError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    await session.commit()
+    items = await annotate(session, user_id, result["cards"])
+    if hide_library:
+        items = [i for i in items if not i["entry"]]
+    return {"items": items, "page": page, "has_next": result["has_next"], "total": None, "notice": None}
 
 
 @router.get("/anime/{anime_id}")

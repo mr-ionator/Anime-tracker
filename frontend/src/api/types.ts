@@ -44,6 +44,9 @@ export interface Anime {
   average_score: number | null;
   popularity: number | null;
   next_airing: { episode: number; airingAt: number } | null;
+  /** Set on MyAnimeList results: MAL's own score (0-10) and rank. */
+  mal_score?: number | null;
+  rank?: number | null;
   entry?: EntrySummary | null;
 }
 
@@ -150,7 +153,10 @@ export interface SearchResult {
   page: number;
   has_next: boolean;
   total: number | null;
+  notice?: string | null;
 }
+
+export type CatalogSource = "anilist" | "mal";
 
 export interface IntegrationInfo {
   provider: "stremio" | "anilist" | "mal";

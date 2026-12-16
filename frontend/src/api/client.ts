@@ -2,6 +2,7 @@ import type {
   ActivityEvent,
   AnimeDetail,
   AuthOptions,
+  CatalogSource,
   Entry,
   ExploreFilters,
   ExploreSection,
@@ -109,7 +110,7 @@ export const api = {
 
   // explore / anime
   exploreFilters: () => get<ExploreFilters>("/explore/filters"),
-  exploreSections: () => get<ExploreSection[]>("/explore/sections"),
+  exploreSections: (source: CatalogSource) => get<ExploreSection[]>(`/explore/sections${qs({ source })}`),
   exploreSearch: (p: Record<string, unknown>) => get<SearchResult>(`/explore/search${qs(p)}`),
   anime: (id: number) => get<AnimeDetail>(`/anime/${id}`),
 

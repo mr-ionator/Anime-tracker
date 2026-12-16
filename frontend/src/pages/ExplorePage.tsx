@@ -4,7 +4,7 @@ import { CheckSquare, Filter, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
-import { STATUSES, type Status } from "../api/types";
+import { STATUSES, type CatalogSource, type Status } from "../api/types";
 import AnimeCard, { CardGrid, Empty, Row } from "../components/AnimeCard";
 import { useInvalidateLibrary, useLists } from "../hooks/queries";
 import { formatLabel, titleCase } from "../lib/format";
@@ -46,8 +46,30 @@ function useFilterState() {
   } };
 }
 
+const SOURCES: { id: CatalogSource; name: string }[] = [
+  { id: "anilist", name: "AniList" },
+  { id: "mal", name: "MyAnimeList" },
+];
+const MAL_SORTS = ["score", "popularity"];
+
+/** Whose rankings and scores Explore shows; remembered on this device. */
+function useSource() {
+  const [source, setSource] = useState<CatalogSource>(() =>
+    localStorage.getItem("explore-source") === "mal" ? "mal" : "anilist",
+  );
+  const authOptions = useQuery({ queryKey: ["auth-options"], queryFn: api.authOptions, staleTime: Infinity });
+  // In development the choice shows even without a MAL key, so missing setup is visible.
+  const offered = !!authOptions.data && (authOptions.data.mal || authOptions.data.development);
+  const choose = (s: CatalogSource) => {
+    localStorage.setItem("explore-source", s);
+    setSource(s);
+  };
+  return { source: offered ? source : ("anilist" as const), offered, choose };
+}
+
 export default function ExplorePage() {
   const { filters, set, toggle, clear, active, applySection } = useFilterState();
+  const { source, offered, choose } = useSource();
   const options = useQuery({ queryKey: ["explore-filters"], queryFn: api.exploreFilters, staleTime: Infinity });
   // Open by default on wide screens; on phones they would push the results off screen.
   const [showFilters, setShowFilters] = useState(() => window.matchMedia("(min-width: 768px)").matches);
@@ -62,10 +84,15 @@ export default function ExplorePage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const sections = useQuery({ queryKey: ["explore-sections"], queryFn: api.exploreSections, enabled: !active, staleTime: 5 * 60_000 });
+  const sections = useQuery({
+    queryKey: ["explore-sections", source],
+    queryFn: () => api.exploreSections(source),
+    enabled: !active,
+    staleTime: 5 * 60_000,
+  });
   const results = useInfiniteQuery({
-    queryKey: ["explore-search", filters],
-    queryFn: ({ pageParam }) => api.exploreSearch({ ...filters, page: pageParam, per_page: 30 }),
+    queryKey: ["explore-search", filters, source],
+    queryFn: ({ pageParam }) => api.exploreSearch({ ...filters, source, page: pageParam, per_page: 30 }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.has_next ? last.page + 1 : undefined),
     enabled: active,
@@ -92,6 +119,27 @@ export default function ExplorePage() {
           <Filter size={15} /> Filters
         </button>
       </header>
+
+      {offered && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="text-sm text-ink-400">Rankings and scores from</span>
+          <div className="flex rounded-lg border border-ink-700 p-0.5" role="radiogroup" aria-label="Rankings source">
+            {SOURCES.map((s) => (
+              <button key={s.id} role="radio" aria-checked={source === s.id}
+                className={clsx("rounded-md px-3 py-1 text-sm", source === s.id ? "bg-accent text-white" : "text-ink-300 hover:text-white")}
+                onClick={() => choose(s.id)}>
+                {s.name}
+              </button>
+            ))}
+          </div>
+          {source === "mal" && (
+            <p className="w-full text-xs text-ink-400">
+              MyAnimeList can search, and filter by season, format and airing status. Genre, tag, score, episode and
+              studio filters show AniList results.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="relative mb-4">
         <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
@@ -188,7 +236,9 @@ export default function ExplorePage() {
               <div className="label">Sort by</div>
               <select className="input" value={filters.sort} onChange={(e) => set("sort", e.target.value)}>
                 <option value="">{filters.q ? "Best match" : "Most popular"}</option>
-                {Object.entries(SORT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {Object.entries(SORT_LABELS)
+                  .filter(([k]) => source === "anilist" || MAL_SORTS.includes(k))
+                  .map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>
           </div>
@@ -208,7 +258,7 @@ export default function ExplorePage() {
         ) : sections.error ? (
           <Empty>{(sections.error as Error).message}</Empty>
         ) : (
-          sections.data?.map((s) => (
+          sections.data?.filter((s) => s.items.length > 0).map((s) => (
             <Row key={s.key} title={s.title} action={<button className="text-sm text-violet-300" onClick={() => applySection(s.filters)}>See all</button>}>
               {s.items.map((a) => (
                 <AnimeCard key={a.id} anime={a} width="w-40" selectable={selectMode} selected={selected.includes(a.id)}
@@ -225,7 +275,8 @@ export default function ExplorePage() {
         <Empty>No anime match these filters.</Empty>
       ) : (
         <>
-          <p className="mb-3 text-sm text-ink-400">{results.data?.pages[0].total ?? items.length} results</p>
+          {results.data?.pages[0].notice && <p className="mb-2 text-sm text-amber-300">{results.data.pages[0].notice}</p>}
+          {results.data?.pages[0].total != null && <p className="mb-3 text-sm text-ink-400">{results.data.pages[0].total} results</p>}
           <CardGrid>
             {items.map((a) => (
               <AnimeCard key={a.id} anime={a} selectable={selectMode} selected={selected.includes(a.id)}

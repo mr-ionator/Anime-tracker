@@ -45,9 +45,11 @@ export default function AnimeCard({ anime, reason, footer, selectable, selected,
         <div className="relative aspect-[2/3] overflow-hidden">
           <Poster anime={anime} className="h-full w-full transition duration-300 group-hover:scale-[1.03]" />
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/90 to-transparent" />
-          {anime.average_score != null && (
+          {(anime.mal_score != null || anime.average_score != null) && (
             <span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-amber-300">
-              <Star size={11} fill="currentColor" /> {anime.average_score}%
+              <Star size={11} fill="currentColor" />
+              {anime.mal_score != null ? anime.mal_score.toFixed(2) : `${anime.average_score}%`}
+              {anime.rank != null && <span className="text-ink-300">· #{anime.rank}</span>}
             </span>
           )}
           {status && (

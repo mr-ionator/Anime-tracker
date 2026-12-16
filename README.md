@@ -3,7 +3,7 @@
 A multi-user anime tracker that syncs automatically from **Stremio** and mirrors your list to **AniList** and **MyAnimeList**.
 
 - **Library**: track anime with built-in statuses (Watching, Completed, Plan to watch, On hold, Dropped). On top of that you can make your own lists, such as "Comfort watches" or "Isekai", and an anime can be in any number of them.
-- **Explore**: browse AniList's trending, seasonal, upcoming, popular and top-rated anime.
+- **Explore**: browse trending, seasonal, upcoming, popular and top-rated anime, with rankings and scores from AniList or MyAnimeList (your choice).
   - Filter by genre, tag, season and year, format, airing status, score, episode count and studio.
   - Add an anime from any card in one click, or select several and add them all at once.
 - **Sign in** with email (with password reset), Google, AniList or MyAnimeList. Signing up with AniList or MAL imports your list.
