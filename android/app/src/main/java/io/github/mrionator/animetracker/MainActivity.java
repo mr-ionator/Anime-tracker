@@ -155,7 +155,10 @@ public class MainActivity extends Activity {
 
     private void openExternally(Uri target) {
         String scheme = target.getScheme();
-        if (!("http".equals(scheme) || "https".equals(scheme) || "mailto".equals(scheme))) return;
+        // stremio: installs the Anime Tracker addon in the Stremio app.
+        if (!("http".equals(scheme) || "https".equals(scheme) || "mailto".equals(scheme) || "stremio".equals(scheme))) {
+            return;
+        }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, target));
         } catch (ActivityNotFoundException ignored) {

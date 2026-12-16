@@ -7,6 +7,7 @@ A multi-user anime tracker that syncs automatically from **Stremio** and mirrors
   - Filter by genre, tag, season and year, format, airing status, score, episode count and studio.
   - Add an anime from any card in one click, or select several and add them all at once.
 - **Sign in** with email (with password reset), Google, AniList or MyAnimeList. Signing up with AniList or MAL imports your list.
+- **Stremio addon**: your lists (Watching, Plan to Watch, On Hold, Completed, Dropped) as rows on Stremio's home screen, and a live **Now watching** card in the app with a seek bar, when the episode ends and when you'd finish the season if you binged it.
 - **Stremio sync**: sign in to Stremio once. Every few minutes the tracker checks what you've watched in Stremio and updates your progress.
   - Anime from the Anime Kitsu addon are matched exactly.
   - Anime from Cinemeta (IMDb ids) are matched through the [Fribb/anime-lists](https://github.com/Fribb/anime-lists) ID mapping where possible.
@@ -86,6 +87,15 @@ cd frontend && npm run typecheck
 
 On the **Integrations** page press **Sign in with Stremio** and approve on the Stremio page that opens.
 Signing out of all devices in Stremio ends the connection.
+
+### Stremio addon
+
+**Get the addon** on the Integrations page gives each user a personal addon link
+(`/stremio/<secret>/manifest.json`). Stremio asks the addon for subtitles whenever an episode starts; that
+request is the "now watching" signal, and while someone watches, their Stremio progress is checked every
+minute instead of every 5. The one-tap install (`stremio://`) needs the server on `https`; locally, paste
+the copied link into Stremio's addon search box. Episode lists come from the Anime Kitsu addon, with a
+basic list from the app's own catalog as a fallback.
 
 ### Google sign-in and password reset
 

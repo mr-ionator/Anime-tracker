@@ -1,7 +1,9 @@
 import type {
   ActivityEvent,
   AnimeDetail,
+  AddonStatus,
   AuthOptions,
+  NowPlaying,
   CatalogSource,
   Entry,
   ExploreFilters,
@@ -124,6 +126,9 @@ export const api = {
 
   // integrations
   integrations: () => get<IntegrationInfo[]>("/integrations"),
+  addonStatus: () => get<AddonStatus>("/integrations/stremio/addon"),
+  addonCreate: (renew: boolean) => post<AddonStatus>(`/integrations/stremio/addon${renew ? "?renew=true" : ""}`),
+  nowPlaying: () => get<NowPlaying | null>("/now-playing"),
   connectStremio: (auth_key: string) => put<{ connected: boolean; username: string }>("/integrations/stremio", { auth_key }),
   syncStremio: () =>
     post<{ checked: number; changed: number; updated: string[]; unmatched: number }>("/integrations/stremio/sync"),

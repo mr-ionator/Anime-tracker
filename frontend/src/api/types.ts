@@ -206,3 +206,21 @@ export interface AuthOptions {
   development: boolean;
   support_email: string;
 }
+
+export interface NowPlaying {
+  anime: Anime;
+  episode: number;
+  position_s: number;
+  position_at: string;
+  duration_s: number;
+  episode_duration_s: number;
+  paused: boolean;
+  /** Episodes after this one that can be watched now; null if unknown. */
+  remaining_episodes: number | null;
+  remaining_kind: "season" | "aired";
+  server_time: string;
+}
+
+export type AddonStatus =
+  | { installed: false }
+  | { installed: true; last_used_at: string | null; manifest_url: string; install_url: string; web_install_url: string };

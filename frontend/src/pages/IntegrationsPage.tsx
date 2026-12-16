@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import type { IntegrationInfo, StremioItem } from "../api/types";
 import { Poster } from "../components/AnimeCard";
 import Modal from "../components/Modal";
+import StremioAddon from "../components/StremioAddon";
 import { useInvalidateLibrary } from "../hooks/queries";
 import { formatLabel, timeAgo } from "../lib/format";
 
@@ -282,6 +283,7 @@ export default function IntegrationsPage() {
       {error && <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">Couldn't connect {sp.get("provider")}: {error}</div>}
       {q.isLoading && <p className="text-ink-400">Loading…</p>}
       {byProvider.stremio && <StremioCard info={byProvider.stremio} />}
+      <StremioAddon />
       {byProvider.stremio?.connected && <MatchingQueue />}
       {byProvider.anilist && <ListServiceCard info={byProvider.anilist} />}
       {byProvider.mal && <ListServiceCard info={byProvider.mal} />}

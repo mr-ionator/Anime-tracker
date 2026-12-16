@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db import utcnow
 from app.models import Integration, StremioItem, StremioOverride, User
-from app.services import anilist, matching
+from app.services import anilist, matching, now_playing
 from app.services.crypto import decrypt
 from app.services.progress import after_change, display_title, episode_minutes, get_or_create_entry, log_event, set_progress
 from app.services.stremio import (
@@ -203,6 +203,9 @@ async def _process_item(
     episode = parsed.episode - match.episode_offset
     if episode < 1:
         return
+    await anilist.ensure_anime(session, [match.anime_id])
+    await now_playing.observed(session, user.id, match.anime_id, episode, video_id, state.get("timeOffset"),
+                               state.get("duration"), watched_at)
     await apply_watch(
         session,
         user,

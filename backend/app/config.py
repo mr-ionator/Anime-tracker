@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     client_ip_header: str = ""
 
     stremio_link_url: str = "https://link.stremio.com/api/v2"
+    # Episode lists for the addon come from the community Anime Kitsu addon when it answers.
+    kitsu_addon_url: str = "https://anime-kitsu.strem.fun"
     id_map_url: str = "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json"
 
     @property

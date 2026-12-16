@@ -1,5 +1,13 @@
 from app.models.anime import Anime, AnimeRelation, IdMap, KVCache
-from app.models.integration import Integration, OAuthState, PushQueue, StremioItem, StremioOverride
+from app.models.integration import (
+    AddonKey,
+    Integration,
+    NowPlaying,
+    OAuthState,
+    PushQueue,
+    StremioItem,
+    StremioOverride,
+)
 from app.models.library import (
     STATUSES,
     ListItem,
@@ -13,6 +21,8 @@ from app.models.library import (
 from app.models.user import AuthToken, Identity, User, UserSession
 
 __all__ = [
+    "AddonKey",
+    "NowPlaying",
     "Anime",
     "AuthToken",
     "Identity",

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { Entry } from "../api/types";
 import AnimeCard, { Empty, Poster, Row } from "../components/AnimeCard";
+import NowWatching from "../components/NowWatching";
 import { useIncrement } from "../hooks/queries";
 import { timeAgo, untilAiring } from "../lib/format";
 
@@ -79,6 +80,8 @@ export default function HomePage() {
         </div>
         {!d.stremio.connected && <Link to="/integrations" className="btn-primary">Connect Stremio</Link>}
       </header>
+
+      <NowWatching />
 
       {(d.stremio.last_error || d.stremio.unmatched > 0) && (
         <Link

@@ -13,12 +13,13 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import SessionLocal, engine, utcnow
-from app.models import Integration, KVCache, RecCache, User
+from app.models import Integration, KVCache, NowPlaying, RecCache, User
+from app.services import now_playing
 
 log = logging.getLogger("app.worker")
 _tasks: set[asyncio.Task] = set()
@@ -41,22 +42,35 @@ def run_in_background(name: str, fn: Callable[..., Awaitable], *args) -> None:
 
 
 async def tick_stremio(session: AsyncSession) -> None:
-    from app.services.stremio_sync import sync_user
-
-    cutoff = utcnow() - timedelta(minutes=get_settings().stremio_poll_minutes)
+    """Sync everyone every STREMIO_POLL_MINUTES, and people who are watching right now every minute."""
+    now = utcnow()
+    cutoff = now - timedelta(minutes=get_settings().stremio_poll_minutes)
+    watching = select(NowPlaying.user_id).where(NowPlaying.updated_at > now - now_playing.ACTIVE_WINDOW)
     user_ids = (
         await session.scalars(
             select(Integration.user_id)
             .where(
                 Integration.provider == "stremio",
                 Integration.enabled.is_(True),
-                or_(Integration.last_sync_at.is_(None), Integration.last_sync_at < cutoff),
+                or_(
+                    Integration.last_sync_at.is_(None),
+                    Integration.last_sync_at < cutoff,
+                    and_(Integration.user_id.in_(watching), Integration.last_sync_at < now - timedelta(seconds=55)),
+                ),
             )
             .order_by(Integration.last_sync_at.asc().nulls_first())
-            .limit(50)
+            .limit(500)
         )
     ).all()
-    for uid in user_ids:
+    # Several users at a time, each with its own database session. SQLite can only write one at a time.
+    gate = asyncio.Semaphore(1 if session.bind.dialect.name == "sqlite" else 10)
+    await asyncio.gather(*(_sync_one(uid, gate) for uid in user_ids))
+
+
+async def _sync_one(uid: int, gate: asyncio.Semaphore) -> None:
+    from app.services.stremio_sync import sync_user
+
+    async with gate, SessionLocal() as session:
         try:
             summary = await sync_user(session, uid)
             if summary.updated:
@@ -64,11 +78,11 @@ async def tick_stremio(session: AsyncSession) -> None:
         except Exception:  # noqa: BLE001
             await session.rollback()
             log.exception("Stremio sync failed for user %s", uid)
-        # Even on failure, wait a full interval before retrying this user.
+        # Even on failure, wait before retrying this user.
         integ = await session.scalar(
             select(Integration).where(Integration.user_id == uid, Integration.provider == "stremio")
         )
-        if integ and (integ.last_sync_at is None or integ.last_sync_at < cutoff):
+        if integ:
             integ.last_sync_at = utcnow()
             await session.commit()
 
