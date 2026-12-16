@@ -1,14 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import AuthShell from "../components/AuthShell";
+import SocialButtons from "../components/SocialButtons";
 
 export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const qc = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  // Failed Google / AniList / MAL sign-ins come back here with the reason.
+  const [error, setError] = useState<string | null>(params.get("error"));
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -28,14 +32,10 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-[radial-gradient(ellipse_at_top,_#2e1065_0%,_#0b0b12_60%)] px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
-          <h1 className="text-2xl font-semibold">Anime Tracker</h1>
-          <p className="mt-1 text-sm text-ink-400">Track, sort and discover anime, synced with Stremio.</p>
-        </div>
-        <form onSubmit={submit} className="card space-y-4 p-6">
+    <AuthShell>
+      <div className="card p-6">
+        <SocialButtons mode={mode} onUnavailable={setError} />
+        <form onSubmit={submit} className="space-y-4">
           {mode === "signup" && (
             <div>
               <label className="label" htmlFor="name">Display name</label>
@@ -47,7 +47,12 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
             <input id="email" className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
           </div>
           <div>
-            <label className="label" htmlFor="password">Password</label>
+            <div className="flex items-baseline justify-between">
+              <label className="label" htmlFor="password">Password</label>
+              {mode === "login" && (
+                <Link className="mb-1 text-xs text-violet-300 hover:underline" to="/forgot-password">Forgot password?</Link>
+              )}
+            </div>
             <input
               id="password"
               className="input"
@@ -65,14 +70,17 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
             {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
           </button>
         </form>
-        <p className="mt-4 text-center text-sm text-ink-400">
-          {mode === "login" ? (
-            <>New here? <Link className="text-violet-300 hover:underline" to="/signup">Create an account</Link></>
-          ) : (
-            <>Have an account? <Link className="text-violet-300 hover:underline" to="/login">Sign in</Link></>
-          )}
-        </p>
       </div>
-    </div>
+      <p className="mt-4 text-center text-sm text-ink-400">
+        {mode === "login" ? (
+          <>New here? <Link className="text-violet-300 hover:underline" to="/signup">Create an account</Link></>
+        ) : (
+          <>Have an account? <Link className="text-violet-300 hover:underline" to="/login">Sign in</Link></>
+        )}
+      </p>
+      <p className="mt-3 text-center text-xs text-ink-400">
+        <Link className="hover:underline" to="/privacy">Privacy policy</Link>
+      </p>
+    </AuthShell>
   );
 }

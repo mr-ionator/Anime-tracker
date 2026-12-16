@@ -125,3 +125,26 @@ def watch_ratio(state: dict) -> float:
 
 def is_watched(state: dict, threshold: float) -> bool:
     return bool(state.get("flaggedWatched")) or watch_ratio(state) >= threshold
+
+
+# ---------------------------------------------------------------- sign in by link
+
+
+async def _link_call(path: str, params: dict) -> dict:
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(f"{get_settings().stremio_link_url}/{path}", params=params)
+    resp.raise_for_status()
+    return resp.json().get("result") or {}
+
+
+async def create_link() -> dict:
+    """A code and the stremio.com page where the user approves it."""
+    result = await _link_call("create", {"type": "Create"})
+    if not result.get("code") or not result.get("link"):
+        raise StremioError("Stremio did not return a sign-in link")
+    return {"code": result["code"], "link": result["link"]}
+
+
+async def read_link(code: str) -> str | None:
+    """The auth key once the user has approved the code; None while still waiting."""
+    return (await _link_call("read", {"type": "Read", "code": code})).get("authKey")

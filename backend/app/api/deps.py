@@ -26,3 +26,13 @@ async def current_user(session: DB, at_session: Annotated[str | None, Cookie()] 
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+async def optional_user(session: DB, at_session: Annotated[str | None, Cookie()] = None) -> User | None:
+    try:
+        return await current_user(session, at_session)
+    except HTTPException:
+        return None
+
+
+OptionalUser = Annotated[User | None, Depends(optional_user)]

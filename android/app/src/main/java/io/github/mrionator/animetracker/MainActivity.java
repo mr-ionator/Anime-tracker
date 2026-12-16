@@ -8,6 +8,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
@@ -17,17 +18,21 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.TextView;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 
 /**
  * The Android app is a shell around the web app served by your Anime Tracker server,
  * so every feature added to the website shows up here without a new APK.
  */
 public class MainActivity extends Activity {
-    private static final String PREF_URL = "serverUrl";
+    private static final String PREF_VERIFIER = "signInVerifier";
+    /** The web app sends the user here to sign in with Google, AniList or MyAnimeList. */
+    private static final String SIGN_IN_PATH = "/api/auth/oauth/";
 
     private FrameLayout root;
     private WebView web;
@@ -47,18 +52,65 @@ public class MainActivity extends Activity {
         }
         setContentView(root);
 
-        String url = serverUrl();
-        if (url.isEmpty()) showSetup(null);
-        else showWeb(url);
+        if (!finishSignIn(getIntent())) showWeb(BuildConfig.SERVER_URL);
     }
 
-    private String serverUrl() {
-        if (!BuildConfig.SERVER_URL.isEmpty()) return BuildConfig.SERVER_URL;
-        return getPreferences(MODE_PRIVATE).getString(PREF_URL, "");
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        finishSignIn(intent);
+    }
+
+    /**
+     * Google refuses to sign people in inside an embedded web view, so sign-in happens in the phone's
+     * browser. The verifier stays here; only an app that holds it can redeem the result.
+     */
+    private void startSignIn(Uri start) {
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        String verifier = Base64.encodeToString(random, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+        getPreferences(MODE_PRIVATE).edit().putString(PREF_VERIFIER, verifier).apply();
+        openExternally(start.buildUpon().appendQueryParameter("app_challenge", sha256(verifier)).build());
+    }
+
+    /** Handles the link the browser uses to return here. */
+    private boolean finishSignIn(Intent intent) {
+        Uri data = intent.getData();
+        if (data == null || !BuildConfig.APPLICATION_ID.equals(data.getScheme()) || !"auth".equals(data.getHost())) {
+            return false;
+        }
+        intent.setData(null); // use it once
+        String ticket = data.getQueryParameter("ticket");
+        Uri.Builder next = Uri.parse(BuildConfig.SERVER_URL).buildUpon();
+        if (ticket != null) {
+            next.appendEncodedPath("api/auth/app-login")
+                    .appendQueryParameter("ticket", ticket)
+                    .appendQueryParameter("verifier", getPreferences(MODE_PRIVATE).getString(PREF_VERIFIER, ""));
+        } else {
+            next.appendEncodedPath("login").appendQueryParameter("error", data.getQueryParameter("error"));
+        }
+        showWeb(next.build().toString());
+        return true;
+    }
+
+    private static String sha256(String value) {
+        try {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // every Android device has SHA-256
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private void showWeb(String url) {
+        if (web != null) {
+            web.loadUrl(url);
+            return;
+        }
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.background));
         WebSettings settings = web.getSettings();
@@ -70,7 +122,12 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri target = request.getUrl();
-                if (staysInApp(target)) return false;
+                String path = target.getPath();
+                if (staysInApp(target)) {
+                    if (path == null || !path.startsWith(SIGN_IN_PATH)) return false;
+                    startSignIn(target);
+                    return true;
+                }
                 openExternally(target);
                 return true;
             }
@@ -78,7 +135,7 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame() && view == web) {
-                    showSetup(getString(R.string.connect_failed, error.getDescription()));
+                    showOffline();
                 }
             }
         });
@@ -92,7 +149,7 @@ public class MainActivity extends Activity {
         String scheme = target.getScheme();
         String host = target.getHost();
         if (host == null || !("http".equals(scheme) || "https".equals(scheme))) return false;
-        if (host.equalsIgnoreCase(Uri.parse(serverUrl()).getHost())) return true;
+        if (host.equalsIgnoreCase(Uri.parse(BuildConfig.SERVER_URL).getHost())) return true;
         return "https".equals(scheme) && (host.equals("anilist.co") || host.equals("myanimelist.net"));
     }
 
@@ -106,54 +163,15 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Asks for the server address on first launch, or when the server can't be reached. */
-    private void showSetup(String error) {
+    /** Shown when the server can't be reached. */
+    private void showOffline() {
         WebView old = web;
         web = null;
         root.removeAllViews();
         // Destroy after the current WebView callback has returned.
         if (old != null) root.post(old::destroy);
-        getLayoutInflater().inflate(R.layout.setup, root, true);
-
-        TextView message = findViewById(R.id.error);
-        EditText address = findViewById(R.id.address);
-        Button connect = findViewById(R.id.connect);
-
-        if (error != null) {
-            message.setText(error);
-            message.setVisibility(View.VISIBLE);
-        }
-        if (!BuildConfig.SERVER_URL.isEmpty()) {
-            findViewById(R.id.help).setVisibility(View.GONE);
-            address.setVisibility(View.GONE);
-            connect.setText(R.string.retry);
-            connect.setOnClickListener(v -> showWeb(BuildConfig.SERVER_URL));
-            return;
-        }
-        address.setText(serverUrl());
-        connect.setOnClickListener(v -> {
-            String url = normalize(address.getText().toString());
-            if (url == null) {
-                message.setText(R.string.bad_address);
-                message.setVisibility(View.VISIBLE);
-                return;
-            }
-            getPreferences(MODE_PRIVATE).edit().putString(PREF_URL, url).apply();
-            showWeb(url);
-        });
-    }
-
-    /** "192.168.1.5:8000" becomes http (home network); "example.com" becomes https. */
-    private static String normalize(String input) {
-        String url = input.trim().replaceAll("/+$", "");
-        if (url.isEmpty() || url.contains(" ")) return null;
-        if (!url.contains("://")) {
-            boolean isIp = url.matches("\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?");
-            url = (isIp ? "http://" : "https://") + url;
-        }
-        Uri parsed = Uri.parse(url);
-        boolean web = "http".equals(parsed.getScheme()) || "https".equals(parsed.getScheme());
-        return web && parsed.getHost() != null && !parsed.getHost().isEmpty() ? url : null;
+        getLayoutInflater().inflate(R.layout.offline, root, true);
+        findViewById(R.id.retry).setOnClickListener(v -> showWeb(BuildConfig.SERVER_URL));
     }
 
     @Override

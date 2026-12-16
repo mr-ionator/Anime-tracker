@@ -10,12 +10,17 @@ os.environ["ANILIST_CLIENT_ID"] = "test-anilist-id"
 os.environ["ANILIST_CLIENT_SECRET"] = "test-anilist-secret"
 os.environ["MAL_CLIENT_ID"] = "test-mal-id"
 os.environ["MAL_CLIENT_SECRET"] = "test-mal-secret"
+os.environ["GOOGLE_CLIENT_ID"] = "test-google-id"
+os.environ["GOOGLE_CLIENT_SECRET"] = "test-google-secret"
+os.environ["SMTP_HOST"] = ""
+os.environ["CLIENT_IP_HEADER"] = ""
 os.environ["FRONTEND_URL"] = "http://app.test"
 os.environ["API_URL"] = "http://test"
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 
+from app.api import ratelimit  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Anime  # noqa: E402
@@ -23,6 +28,7 @@ from app.models import Anime  # noqa: E402
 
 @pytest.fixture(autouse=True)
 async def fresh_db():
+    ratelimit.reset()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)

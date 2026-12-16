@@ -93,6 +93,7 @@ def user_to_dict(u) -> dict:
     return {
         "id": u.id,
         "email": u.email,
+        "has_password": bool(u.password_hash),
         "display_name": u.display_name,
         "plan": u.plan,
         "timezone": u.timezone,
@@ -113,6 +114,23 @@ class SignupIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=20, max_length=100)
+    password: str = Field(min_length=8, max_length=200)
+
+
+class DeleteAccountIn(BaseModel):
+    confirm: Literal["DELETE"]
+
+
+class StremioLinkIn(BaseModel):
+    code: str = Field(pattern="^[A-Za-z0-9]{3,16}$")
 
 
 class MeUpdate(BaseModel):

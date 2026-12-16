@@ -10,10 +10,12 @@ from app.models.library import (
     UserList,
     WatchLog,
 )
-from app.models.user import User, UserSession
+from app.models.user import AuthToken, Identity, User, UserSession
 
 __all__ = [
     "Anime",
+    "AuthToken",
+    "Identity",
     "AnimeRelation",
     "IdMap",
     "KVCache",

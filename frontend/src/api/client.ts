@@ -1,6 +1,7 @@
 import type {
   ActivityEvent,
   AnimeDetail,
+  AuthOptions,
   Entry,
   ExploreFilters,
   ExploreSection,
@@ -80,6 +81,12 @@ export const api = {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
   logout: () => post<void>("/auth/logout"),
+  authOptions: () => get<AuthOptions>("/auth/options"),
+  forgotPassword: (email: string) => post("/auth/forgot", { email }),
+  resetPassword: (token: string, password: string) => post<User>("/auth/reset", { token, password }),
+  deleteAccount: () => post<void>("/auth/delete-account", { confirm: "DELETE" }),
+  stremioLink: () => post<{ code: string; link: string }>("/integrations/stremio/link"),
+  stremioLinkCheck: (code: string) => post<{ connected: boolean }>("/integrations/stremio/link/check", { code }),
   updateMe: (b: Partial<Pick<User, "display_name" | "timezone" | "settings">>) => patch<User>("/auth/me", b),
 
   // library

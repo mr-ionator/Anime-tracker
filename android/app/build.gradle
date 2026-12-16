@@ -2,19 +2,44 @@ plugins {
     id 'com.android.application'
 }
 
+// The server the app shows. Release builds require it; test builds default to this computer.
+def serverUrl = (project.findProperty('serverUrl') ?: '').toString().replaceAll('/+$', '')
+// Path of your upload key; see android/build-release.sh.
+def keystore = System.getenv('ANDROID_KEYSTORE')
+
 android {
     namespace 'io.github.mrionator.animetracker'
     compileSdk 36
 
     defaultConfig {
+        // Permanent once published on Google Play.
         applicationId 'io.github.mrionator.animetracker'
         minSdk 26
         targetSdk 36
-        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        // Play needs a higher number for every upload.
+        versionCode((System.getenv('VERSION_CODE') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
         versionName '0.1.0'
-        // Build with -PserverUrl=https://your.domain to bake the address in.
-        // Without it, the app asks for the address on first launch.
-        buildConfigField 'String', 'SERVER_URL', "\"${project.findProperty('serverUrl') ?: ''}\""
+    }
+
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias 'upload'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField 'String', 'SERVER_URL', "\"${serverUrl ?: 'http://localhost:8000'}\""
+        }
+        release {
+            buildConfigField 'String', 'SERVER_URL', "\"${serverUrl}\""
+            if (keystore) signingConfig signingConfigs.release
+        }
     }
 
     buildFeatures {
@@ -24,5 +49,13 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!serverUrl.startsWith('https://')) {
+            throw new GradleException('A release build needs -PserverUrl=https://your.domain')
+        }
     }
 }

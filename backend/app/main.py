@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import models  # noqa: F401 - register tables
-from app.api.routes import auth, explore, insights, integrations, library
+from app.api.routes import auth, explore, insights, integrations, library, signin
 from app.config import get_settings
 from app.db import Base, engine
 from app.worker import run_scheduler
@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=get_settings().app_name, lifespan=lifespan)
-for r in (auth, library, explore, insights, integrations):
+for r in (auth, signin, library, explore, insights, integrations):
     app.include_router(r.router)
 
 

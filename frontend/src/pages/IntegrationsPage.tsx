@@ -37,6 +37,23 @@ function StremioCard({ info }: { info: IntegrationInfo }) {
   const sync = useMutation({ mutationFn: api.syncStremio, onSuccess: refresh });
   const disconnect = useMutation({ mutationFn: () => api.disconnect("stremio"), onSuccess: refresh });
 
+  // Sign in by link: the user approves on stremio.com while we keep checking.
+  const link = useMutation({ mutationFn: api.stremioLink });
+  const approval = useQuery({
+    queryKey: ["stremio-link", link.data?.code],
+    queryFn: () => api.stremioLinkCheck(link.data!.code),
+    enabled: !!link.data,
+    refetchInterval: (q) => (q.state.data?.connected || q.state.error ? false : 3000),
+    retry: false,
+    gcTime: 0,
+  });
+  useEffect(() => {
+    if (!approval.data?.connected) return;
+    link.reset();
+    setShow(false);
+    refresh();
+  }, [approval.data]);
+
   return (
     <div className="card p-5">
       <div className="flex flex-wrap items-start gap-3">
@@ -60,7 +77,7 @@ function StremioCard({ info }: { info: IntegrationInfo }) {
               <button className="btn-primary" onClick={() => sync.mutate()} disabled={sync.isPending}>
                 <RefreshCw size={15} className={sync.isPending ? "animate-spin" : ""} /> Sync now
               </button>
-              <button className="btn-outline" onClick={() => setShow((s) => !s)}>Update key</button>
+              <button className="btn-outline" onClick={() => setShow((s) => !s)}>Reconnect</button>
               <button className="btn-danger" onClick={() => confirm("Disconnect Stremio?") && disconnect.mutate()}><Unplug size={15} /></button>
             </>
           )}
@@ -69,21 +86,38 @@ function StremioCard({ info }: { info: IntegrationInfo }) {
 
       {show && (
         <div className="mt-5 rounded-xl border border-ink-700 bg-ink-850 p-4">
-          <h3 className="mb-2 text-sm font-semibold">Paste your Stremio auth key</h3>
-          <ol className="mb-3 list-decimal space-y-1 pl-5 text-sm text-ink-300">
-            <li>Open <a className="text-violet-300 underline" href="https://web.stremio.com" target="_blank" rel="noreferrer">web.stremio.com</a> and sign in.</li>
-            <li>Open DevTools (F12) → <b>Console</b>, and run: <code className="break-all rounded bg-ink-800 px-1.5 py-0.5 text-xs">JSON.parse(localStorage.getItem("profile")).auth.key</code></li>
-            <li>Copy the value it prints (without quotes) and paste it below.</li>
-          </ol>
-          <p className="mb-3 text-xs text-ink-400">
-            Your password never leaves Stremio. The key is encrypted at rest and only used to read your library. Signing out of Stremio invalidates it.
-          </p>
-          <div className="flex gap-2">
-            <input className="input font-mono" placeholder="auth key" value={key} onChange={(e) => setKey(e.target.value)} />
-            <button className="btn-primary" disabled={key.trim().length < 10 || connect.isPending} onClick={() => connect.mutate()}>
-              {connect.isPending ? "Checking…" : "Connect"}
+          {link.data && !approval.error ? (
+            <div className="text-sm">
+              <a className="btn-primary" href={link.data.link} target="_blank" rel="noreferrer">
+                <Link2 size={15} /> Open Stremio and approve
+              </a>
+              <p className="mt-2 flex items-center gap-2 text-ink-300">
+                <RefreshCw size={14} className="animate-spin" /> Waiting for you to approve (code {link.data.code})…
+              </p>
+            </div>
+          ) : (
+            <button className="btn-primary" onClick={() => link.mutate()} disabled={link.isPending}>
+              <Link2 size={15} /> {link.isPending ? "Please wait…" : "Sign in with Stremio"}
             </button>
-          </div>
+          )}
+          {(link.error || approval.error) && <p className="mt-2 text-sm text-rose-300">{(link.error || approval.error)!.message}</p>}
+          <p className="mt-3 text-xs text-ink-400">
+            You sign in on Stremio’s own page, so your password is never shared with us. The access it grants is
+            encrypted and only used to read your library.
+          </p>
+          <details className="mt-3 text-xs text-ink-400">
+            <summary className="cursor-pointer">Advanced: paste an auth key instead</summary>
+            <p className="my-2">
+              On a computer, sign in at web.stremio.com, open DevTools (F12) → Console and run{" "}
+              <code className="break-all rounded bg-ink-800 px-1.5 py-0.5">JSON.parse(localStorage.getItem("profile")).auth.key</code>
+            </p>
+            <div className="flex gap-2">
+              <input className="input font-mono" placeholder="auth key" value={key} onChange={(e) => setKey(e.target.value)} />
+              <button className="btn-outline" disabled={key.trim().length < 10 || connect.isPending} onClick={() => connect.mutate()}>
+                {connect.isPending ? "Checking…" : "Connect"}
+              </button>
+            </div>
+          </details>
           {connect.error && <p className="mt-2 text-sm text-rose-300">{connect.error.message}</p>}
           {connect.isSuccess && <p className="mt-2 text-sm text-emerald-300">Connected! Your first sync is running in the background.</p>}
           <p className="mt-3 text-xs text-ink-400">

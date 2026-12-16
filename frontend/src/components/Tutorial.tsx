@@ -41,7 +41,7 @@ const STEPS: { icon: LucideIcon; title: string; text: string; points: string[] }
     title: "Sync with Stremio",
     text: "Connect Stremio once and your progress updates by itself as you watch.",
     points: [
-      "Open Integrations and paste your Stremio auth key. The steps are shown there.",
+      "Open Integrations and press “Sign in with Stremio”. No password is shared with us.",
       "Anything we can't identify waits under “Needs matching” for you to link once.",
     ],
   },

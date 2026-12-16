@@ -36,7 +36,27 @@ class Settings(BaseSettings):
     mal_client_id: str = ""
     mal_client_secret: str = ""
 
+    google_client_id: str = ""
+    google_client_secret: str = ""
+
+    # Outgoing email (password reset). Without SMTP_HOST, development prints the message to the log.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_from: str = "Anime Tracker <no-reply@localhost>"
+    # Shown on the privacy policy and account deletion pages.
+    support_email: str = ""
+
+    # Header carrying the visitor's address when behind a proxy, e.g. CF-Connecting-IP with Cloudflare.
+    client_ip_header: str = ""
+
+    stremio_link_url: str = "https://link.stremio.com/api/v2"
     id_map_url: str = "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json"
+
+    @property
+    def google_redirect_uri(self) -> str:
+        return f"{self.api_url}/api/auth/google/callback"
 
     @property
     def anilist_redirect_uri(self) -> str:

@@ -18,6 +18,7 @@ import { api } from "../api/client";
 import type { User } from "../api/types";
 import { useLists } from "../hooks/queries";
 import Modal from "./Modal";
+import { switchUser } from "../hooks/session";
 
 const NAV = [
   { to: "/", label: "Home", icon: Home, end: true },
@@ -37,8 +38,7 @@ export default function Layout({ user }: { user: User }) {
 
   async function logout() {
     await api.logout();
-    qc.clear();
-    qc.setQueryData(["me"], null);
+    switchUser(qc, null);
     navigate("/login");
   }
 
@@ -88,7 +88,7 @@ export default function Layout({ user }: { user: User }) {
         <div className="mt-auto flex items-center gap-1 border-t border-ink-800 pt-3">
           <NavLink to="/settings" className="btn-ghost flex-1 justify-start truncate text-xs">
             <Settings size={15} />
-            <span className="truncate">{user.display_name || user.email}</span>
+            <span className="truncate">{user.display_name || user.email || "Account"}</span>
           </NavLink>
           <button className="btn-ghost px-2" title="Sign out" onClick={logout}>
             <LogOut size={15} />

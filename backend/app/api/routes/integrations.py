@@ -2,16 +2,18 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 
-from app.api.deps import DB, CurrentUser
+from app.api.deps import DB, CurrentUser, OptionalUser
+from app.api.ratelimit import limit
+from app.api.routes import signin
 from app.config import get_settings
 from app.db import utcnow
 from app.models import Anime, Integration, OAuthState, PushQueue, StremioItem, User
-from app.schemas import MatchIn, StremioConnect, anime_to_dict
-from app.services import anilist, mal
+from app.schemas import MatchIn, StremioConnect, StremioLinkIn, anime_to_dict
+from app.services import accounts, anilist, mal, oauth, stremio
 from app.services.crypto import encrypt, new_token
 from app.services.list_sync import clear_queue_for, import_anilist, import_mal
 from app.services.progress import log_event
@@ -81,6 +83,7 @@ async def disconnect(provider: str, user: CurrentUser, session: DB):
     if integ:
         await session.delete(integ)
         await clear_queue_for(session, user.id, provider)
+        await accounts.unlink_identity(session, user, provider)
         await log_event(session, user.id, "disconnected", provider, f"Disconnected {provider}")
         await session.commit()
 
@@ -88,22 +91,57 @@ async def disconnect(provider: str, user: CurrentUser, session: DB):
 # ---------------------------------------------------------------- Stremio
 
 
-@router.put("/integrations/stremio")
-async def connect_stremio(body: StremioConnect, user: CurrentUser, session: DB):
-    client = StremioClient(body.auth_key)
+async def _connect_stremio(session: DB, user_id: int, auth_key: str) -> dict:
+    client = StremioClient(auth_key)
     try:
         info = await client.get_user()
     except StremioAuthError as exc:
-        raise HTTPException(400, "Stremio didn't accept that auth key. Copy it again from Stremio Web.") from exc
+        raise HTTPException(400, "Stremio didn't accept that sign-in. Please try connecting again.") from exc
     except (StremioError, httpx.HTTPError) as exc:
         raise HTTPException(502, f"Couldn't reach Stremio: {exc}") from exc
-    await _upsert(session, user.id, "stremio", encrypted_token=encrypt(client.auth_key),
+    await _upsert(session, user_id, "stremio", encrypted_token=encrypt(client.auth_key),
                   external_user_id=str(info.get("_id") or ""), external_username=info.get("email"),
                   last_sync_at=None)
-    await log_event(session, user.id, "connected", "stremio", f"Connected Stremio ({info.get('email', 'account')})")
+    await log_event(session, user_id, "connected", "stremio", f"Connected Stremio ({info.get('email', 'account')})")
     await session.commit()
-    run_in_background("stremio-initial-sync", _sync_job, user.id)
+    run_in_background("stremio-initial-sync", _sync_job, user_id)
     return {"connected": True, "username": info.get("email")}
+
+
+@router.put("/integrations/stremio")
+async def connect_stremio(body: StremioConnect, user: CurrentUser, session: DB):
+    return await _connect_stremio(session, user.id, body.auth_key)
+
+
+@router.post("/integrations/stremio/link", dependencies=[limit("stremio-link", 20)])
+async def stremio_link(user: CurrentUser, session: DB):
+    """Start Stremio's "sign in by link": the user approves on stremio.com and we collect the key."""
+    try:
+        data = await stremio.create_link()
+    except (StremioError, httpx.HTTPError) as exc:
+        raise HTTPException(502, "Couldn't reach Stremio. Try again in a moment.") from exc
+    key = f"stremio:{data['code']}"
+    if old := await session.get(OAuthState, key):
+        await session.delete(old)
+        await session.flush()
+    session.add(OAuthState(state=key, user_id=user.id, provider="stremio"))
+    await session.commit()
+    return data
+
+
+@router.post("/integrations/stremio/link/check")
+async def stremio_link_check(body: StremioLinkIn, user: CurrentUser, session: DB):
+    row = await session.get(OAuthState, f"stremio:{body.code}")
+    if row is None or row.user_id != user.id or oauth.is_expired(row):
+        raise HTTPException(400, "That link expired. Start again.")
+    try:
+        auth_key = await stremio.read_link(body.code)
+    except httpx.HTTPError:
+        auth_key = None  # temporary; the page keeps checking
+    if not auth_key:
+        return {"connected": False}
+    await session.delete(row)
+    return await _connect_stremio(session, user.id, auth_key)
 
 
 async def _sync_job(session, user_id: int):
@@ -178,23 +216,47 @@ async def ignore_item(item_id: int, user: CurrentUser, session: DB, ignored: boo
 # ---------------------------------------------------------------- AniList / MAL OAuth
 
 
-async def _new_state(session: DB, user_id: int, provider: str, verifier: str | None = None) -> str:
-    await session.execute(delete(OAuthState).where(OAuthState.created_at < utcnow() - timedelta(hours=1)))
-    state = new_token(24)
-    session.add(OAuthState(state=state, user_id=user_id, provider=provider, code_verifier=verifier))
-    await session.commit()
-    return state
-
-
-async def _consume_state(session: DB, state: str, provider: str, user_id: int) -> OAuthState:
+async def _consume_state(session: DB, state: str, provider: str, user: User | None) -> OAuthState:
     row = await session.get(OAuthState, state)
-    expired = row is not None and row.created_at < utcnow() - timedelta(hours=1)
     # The signed-in user must be the one who started the flow, so nobody can be tricked into
     # linking their AniList/MAL account to someone else's tracker.
-    if row is None or expired or row.provider != provider or row.user_id != user_id:
+    if row is None or oauth.is_expired(row) or row.provider != provider or user is None or row.user_id != user.id:
         raise HTTPException(400, "OAuth state expired — try connecting again")
     await session.delete(row)
     return row
+
+
+async def _login_state(session: DB, request: Request, state: str | None, provider: str) -> OAuthState | None:
+    """The state row if this callback is a sign-in (not linking), consumed."""
+    row = await session.get(OAuthState, state) if state else None
+    if row is None or row.user_id is not None or row.provider != provider:
+        return None
+    if oauth.is_expired(row) or not signin.same_browser(request, row):
+        raise HTTPException(400, "That sign-in attempt expired. Please try again.")
+    await session.delete(row)
+    await session.commit()
+    return row
+
+
+async def _sign_in_with_list(session: DB, row: OAuthState, provider: str, external_id: str, username: str | None,
+                             tokens: dict):
+    """Sign in with AniList / MAL. A first-time user gets an account with their list imported."""
+    user = await accounts.find_by_identity(session, provider, external_id)
+    is_new = user is None
+    if is_new:
+        user = await accounts.create_user(session, display_name=username)
+        await accounts.link_identity(session, user.id, provider, external_id)
+        await _upsert(session, user.id, provider, external_user_id=external_id, external_username=username,
+                      last_sync_at=None, **tokens)
+        await log_event(session, user.id, "connected", provider, f"Signed up with {signin.PROVIDER_NAMES[provider]}")
+    elif integ := await _get(session, user.id, provider):
+        for key, value in tokens.items():
+            setattr(integ, key, value)
+        integ.last_error = None
+    await session.commit()
+    if is_new:
+        run_in_background(f"import-{provider}", _import_job, user.id, provider)
+    return await signin.finish_sign_in(session, row, user, is_new)
 
 
 def _back_to_app(provider: str, error: str | None = None) -> RedirectResponse:
@@ -207,7 +269,7 @@ async def anilist_connect(user: CurrentUser, session: DB):
     s = get_settings()
     if not s.anilist_client_id:
         raise HTTPException(400, "AniList is not configured on this server (ANILIST_CLIENT_ID)")
-    state = await _new_state(session, user.id, "anilist")
+    state = await oauth.new_state(session, user.id, "anilist")
     params = {"client_id": s.anilist_client_id, "redirect_uri": s.anilist_redirect_uri,
               "response_type": "code", "state": state}
     return {"url": f"{ANILIST_AUTH}?{urlencode(params)}"}
@@ -215,11 +277,19 @@ async def anilist_connect(user: CurrentUser, session: DB):
 
 @router.get("/integrations/anilist/callback")
 async def anilist_callback(
-    user: CurrentUser, session: DB, code: str | None = None, state: str | None = None, error: str | None = None
+    request: Request, user: OptionalUser, session: DB,
+    code: str | None = None, state: str | None = None, error: str | None = None,
 ):
+    login = await _login_state(session, request, state, "anilist")
+
+    def fail(reason: str):
+        if login:
+            return signin.login_error("AniList sign-in didn't complete. Please try again.", bool(login.app_challenge))
+        return _back_to_app("anilist", reason)
+
     if error or not code or not state:
-        return _back_to_app("anilist", error or "cancelled")
-    row = await _consume_state(session, state, "anilist", user.id)
+        return fail(error or "cancelled")
+    row = login or await _consume_state(session, state, "anilist", user)
     s = get_settings()
     async with httpx.AsyncClient(timeout=20) as client:
         resp = await client.post(ANILIST_TOKEN, json={
@@ -227,17 +297,20 @@ async def anilist_callback(
             "client_secret": s.anilist_client_secret, "redirect_uri": s.anilist_redirect_uri, "code": code,
         }, headers={"Accept": "application/json"})
     if resp.status_code >= 400:
-        return _back_to_app("anilist", "token_exchange_failed")
+        return fail("token_exchange_failed")
     data = resp.json()
     token = data["access_token"]
     try:
         viewer = await anilist.viewer(token)
     except anilist.AniListError:
-        return _back_to_app("anilist", "viewer_failed")
+        return fail("viewer_failed")
     expires = utcnow() + timedelta(seconds=int(data.get("expires_in", 31536000)))
-    await _upsert(session, row.user_id, "anilist", encrypted_token=encrypt(token), encrypted_refresh=None,
-                  expires_at=expires, external_user_id=str(viewer["id"]), external_username=viewer["name"],
-                  last_sync_at=None)
+    tokens = {"encrypted_token": encrypt(token), "encrypted_refresh": None, "expires_at": expires}
+    if login:
+        return await _sign_in_with_list(session, login, "anilist", str(viewer["id"]), viewer["name"], tokens)
+    await _upsert(session, row.user_id, "anilist", external_user_id=str(viewer["id"]),
+                  external_username=viewer["name"], last_sync_at=None, **tokens)
+    await accounts.link_identity(session, row.user_id, "anilist", str(viewer["id"]))
     await log_event(session, row.user_id, "connected", "anilist", f"Connected AniList ({viewer['name']})")
     await session.commit()
     run_in_background("import-anilist", _import_job, row.user_id, "anilist")
@@ -249,26 +322,39 @@ async def mal_connect(user: CurrentUser, session: DB):
     if not get_settings().mal_client_id:
         raise HTTPException(400, "MyAnimeList is not configured on this server (MAL_CLIENT_ID)")
     verifier = new_token(64)[:128]
-    state = await _new_state(session, user.id, "mal", verifier)
+    state = await oauth.new_state(session, user.id, "mal", verifier)
     return {"url": mal.authorize_url(state, verifier)}
 
 
 @router.get("/integrations/mal/callback")
 async def mal_callback(
-    user: CurrentUser, session: DB, code: str | None = None, state: str | None = None, error: str | None = None
+    request: Request, user: OptionalUser, session: DB,
+    code: str | None = None, state: str | None = None, error: str | None = None,
 ):
+    login = await _login_state(session, request, state, "mal")
+
+    def fail(reason: str):
+        if login:
+            return signin.login_error("MyAnimeList sign-in didn't complete. Please try again.",
+                                      bool(login.app_challenge))
+        return _back_to_app("mal", reason)
+
     if error or not code or not state:
-        return _back_to_app("mal", error or "cancelled")
-    row = await _consume_state(session, state, "mal", user.id)
+        return fail(error or "cancelled")
+    row = login or await _consume_state(session, state, "mal", user)
     try:
         data = await mal.exchange_code(code, row.code_verifier or "")
         profile = await mal.me(data["access_token"])
     except mal.MALError:
-        return _back_to_app("mal", "token_exchange_failed")
-    await _upsert(session, row.user_id, "mal", encrypted_token=encrypt(data["access_token"]),
-                  encrypted_refresh=encrypt(data["refresh_token"]) if data.get("refresh_token") else None,
-                  expires_at=data["expires_at"], external_user_id=str(profile.get("id")),
-                  external_username=profile.get("name"), last_sync_at=None)
+        return fail("token_exchange_failed")
+    tokens = {"encrypted_token": encrypt(data["access_token"]),
+              "encrypted_refresh": encrypt(data["refresh_token"]) if data.get("refresh_token") else None,
+              "expires_at": data["expires_at"]}
+    if login:
+        return await _sign_in_with_list(session, login, "mal", str(profile.get("id")), profile.get("name"), tokens)
+    await _upsert(session, row.user_id, "mal", external_user_id=str(profile.get("id")),
+                  external_username=profile.get("name"), last_sync_at=None, **tokens)
+    await accounts.link_identity(session, row.user_id, "mal", str(profile.get("id")))
     await log_event(session, row.user_id, "connected", "mal", f"Connected MyAnimeList ({profile.get('name')})")
     await session.commit()
     run_in_background("import-mal", _import_job, row.user_id, "mal")

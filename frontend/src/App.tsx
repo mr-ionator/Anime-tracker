@@ -5,6 +5,8 @@ import ActivityPage from "./pages/ActivityPage";
 import AnimePage from "./pages/AnimePage";
 import AuthPage from "./pages/AuthPage";
 import ExplorePage from "./pages/ExplorePage";
+import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordPages";
+import { DeleteAccountPage, PrivacyPage } from "./pages/LegalPages";
 import HomePage from "./pages/HomePage";
 import IntegrationsPage from "./pages/IntegrationsPage";
 import LibraryPage from "./pages/LibraryPage";
@@ -22,13 +24,20 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/signup" element={<AuthPage mode="signup" />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/delete-account" element={<DeleteAccountPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
   }
   return (
     <Routes>
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<Layout user={me.data} />}>
+        <Route path="privacy" element={<PrivacyPage />} />
+        <Route path="delete-account" element={<DeleteAccountPage />} />
         <Route index element={<HomePage />} />
         <Route path="explore" element={<ExplorePage />} />
         <Route path="library" element={<LibraryPage />} />

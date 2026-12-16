@@ -1,15 +1,17 @@
+# Production stack. See docs/DEPLOY.md.
 services:
   db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: anime
-      POSTGRES_PASSWORD: anime
+      POSTGRES_PASSWORD: anime   # the database is not reachable from outside this stack
       POSTGRES_DB: anime
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U anime"]
       interval: 5s
       retries: 10
+    restart: unless-stopped
 
   api:
     build: .
@@ -18,11 +20,14 @@ services:
       ENVIRONMENT: production
       DATABASE_URL: postgresql+asyncpg://anime:anime@db:5432/anime
       EMBEDDED_WORKER: "false"
-      FRONTEND_URL: ${PUBLIC_URL:-http://localhost:8000}
-      API_URL: ${PUBLIC_URL:-http://localhost:8000}
-    ports: ["8000:8000"]
+      COOKIE_SECURE: "true"
+      CLIENT_IP_HEADER: CF-Connecting-IP
+      FRONTEND_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      API_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+    ports: ["127.0.0.1:8000:8000"]   # public traffic arrives through the tunnel only
     depends_on:
       db: { condition: service_healthy }
+    restart: unless-stopped
 
   worker:
     build: .
@@ -33,6 +38,16 @@ services:
     command: ["python", "-m", "app.worker"]
     depends_on:
       api: { condition: service_started }
+    restart: unless-stopped
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [api]
+    restart: unless-stopped
 
 volumes:
   pgdata:

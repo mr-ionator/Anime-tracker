@@ -12,7 +12,9 @@ export const statusLabel = (s: Status) => STATUSES.find((x) => x.value === s)?.l
 
 export interface User {
   id: number;
-  email: string;
+  /** null for accounts created with AniList or MyAnimeList */
+  email: string | null;
+  has_password: boolean;
   display_name: string | null;
   plan: string;
   timezone: string;
@@ -188,4 +190,13 @@ export interface AnimeDetail {
   entry: Entry | null;
   relations: { kind: string; anime: Anime }[];
   recommendations: Anime[];
+}
+
+export interface AuthOptions {
+  google: boolean;
+  anilist: boolean;
+  mal: boolean;
+  password_reset: boolean;
+  development: boolean;
+  support_email: string;
 }

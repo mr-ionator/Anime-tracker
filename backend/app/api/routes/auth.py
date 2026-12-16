@@ -1,57 +1,37 @@
-from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, HTTPException, Response, status
 from sqlalchemy import delete, select
 
 from app.api.deps import DB, SESSION_COOKIE, CurrentUser
-from app.config import get_settings
-from app.db import utcnow
-from app.models import User, UserList, UserSession
+from app.api.ratelimit import limit
+from app.models import User, UserSession
 from app.models.user import DEFAULT_USER_SETTINGS
 from app.schemas import LoginIn, MeUpdate, SignupIn, user_to_dict
-from app.services.crypto import hash_password, hash_token, new_token, verify_password
+from app.services.accounts import create_user, start_session
+from app.services.crypto import hash_password, hash_token, verify_password
 from app.services.stats import get_tz
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-STARTER_LISTS = [("Favorites", "#f43f5e"), ("Comfort watches", "#f59e0b"), ("Rewatch", "#10b981")]
-
-
-async def _start_session(session: DB, response: Response, user: User) -> None:
-    s = get_settings()
-    token = new_token()
-    session.add(UserSession(token_hash=hash_token(token), user_id=user.id,
-                            expires_at=utcnow() + timedelta(days=s.session_days)))
-    await session.commit()
-    response.set_cookie(
-        SESSION_COOKIE, token, max_age=s.session_days * 86400, httponly=True,
-        secure=s.cookie_secure, samesite="lax", path="/",
-    )
-
-
-@router.post("/signup", status_code=201)
+@router.post("/signup", status_code=201, dependencies=[limit("signup", 10)])
 async def signup(body: SignupIn, session: DB, response: Response):
     email = body.email.lower()
     if await session.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
     tz = body.timezone if body.timezone and get_tz(body.timezone).key == body.timezone else "UTC"
-    user = User(email=email, password_hash=hash_password(body.password), display_name=body.display_name,
-                timezone=tz, settings=dict(DEFAULT_USER_SETTINGS))
-    session.add(user)
-    await session.flush()
-    for i, (name, color) in enumerate(STARTER_LISTS):
-        session.add(UserList(user_id=user.id, name=name, color=color, position=i))
-    await _start_session(session, response, user)
+    user = await create_user(session, email=email, password_hash=hash_password(body.password),
+                             display_name=body.display_name, timezone=tz)
+    await start_session(session, response, user)
     return user_to_dict(user)
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[limit("login", 10)])
 async def login(body: LoginIn, session: DB, response: Response):
     user = await session.scalar(select(User).where(User.email == body.email.lower()))
     if user is None or not verify_password(user.password_hash, body.password):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
-    await _start_session(session, response, user)
+    await start_session(session, response, user)
     return user_to_dict(user)
 
 

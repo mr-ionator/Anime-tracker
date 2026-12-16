@@ -6,7 +6,8 @@ A multi-user anime tracker that syncs automatically from **Stremio** and mirrors
 - **Explore**: browse AniList's trending, seasonal, upcoming, popular and top-rated anime.
   - Filter by genre, tag, season and year, format, airing status, score, episode count and studio.
   - Add an anime from any card in one click, or select several and add them all at once.
-- **Stremio sync**: paste your Stremio auth key once. Every few minutes the tracker checks what you've watched in Stremio and updates your progress.
+- **Sign in** with email (with password reset), Google, AniList or MyAnimeList. Signing up with AniList or MAL imports your list.
+- **Stremio sync**: sign in to Stremio once. Every few minutes the tracker checks what you've watched in Stremio and updates your progress.
   - Anime from the Anime Kitsu addon are matched exactly.
   - Anime from Cinemeta (IMDb ids) are matched through the [Fribb/anime-lists](https://github.com/Fribb/anime-lists) ID mapping where possible.
   - Anything it can't identify goes into a "Needs matching" queue, where you link it to the right anime once.
@@ -38,6 +39,7 @@ Scheduler (embedded in the API, or `python -m app.worker`)
 - Every query is scoped to the signed-in user.
 - Passwords are hashed with argon2.
 - Third-party tokens are encrypted at rest with Fernet (`ENCRYPTION_KEY`).
+- Sign-in code is in `api/routes/signin.py`; the Android app signs in through the system browser and returns by app link.
 - All job queues live in the database, so Redis isn't needed. On Postgres, an advisory lock makes sure only one scheduler runs at a time.
 - Every library change goes through `backend/app/services/progress.py`. That one place keeps the watch log (which drives stats), the activity feed, outbound pushes and recommendation refreshes consistent.
 - All Stremio-specific code is in `backend/app/services/stremio.py`. Stremio has no official public API; this uses the same endpoints as Stremio Web, so it can be swapped out if Stremio changes.
@@ -82,12 +84,14 @@ cd frontend && npm run typecheck
 
 ### Connecting Stremio
 
-1. Open <https://web.stremio.com> and sign in.
-2. Open DevTools (F12), go to **Console**, and run:
-   `JSON.parse(localStorage.getItem("profile")).auth.key`
-3. Paste the value on the **Integrations** page.
+On the **Integrations** page press **Sign in with Stremio** and approve on the Stremio page that opens.
+Signing out of all devices in Stremio ends the connection.
 
-Signing out of Stremio invalidates the key.
+### Google sign-in and password reset
+
+Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env` (redirect URL
+`http://localhost:8000/api/auth/google/callback`). Without SMTP settings, password reset links are printed
+in the server log. See `.env.example`.
 
 ### Connecting AniList / MyAnimeList
 
@@ -112,11 +116,13 @@ your phone and open it (Android will ask you to allow installing from that sourc
 **Build it yourself:** with JDK 17 and the Android SDK installed, run `gradle assembleDebug` in
 `android/`. The APK ends up in `android/app/build/outputs/apk/debug/`.
 
-**Connect it:** on first launch, enter your server's address. A hosted server just needs its
-domain. To bake it in instead, set a repository variable named `SERVER_URL` on GitHub.
+**The server address is built in** (`-PserverUrl=https://your.domain`; on GitHub, set a repository variable
+named `SERVER_URL`). Test builds without it use `http://localhost:8000`, which reaches your computer after
+`adb reverse tcp:8000 tcp:8000` (emulator, or a phone on USB debugging).
 
-**Testing on a virtual phone:** `android/run-emulator.sh` starts the server, boots an emulator and
-opens the app, where the server address is `10.0.2.2:8000`. It needs an APK built locally and, once:
+**Testing on a virtual phone:** `android/run-emulator.sh` starts the server, boots an emulator, then builds and
+opens the app. Build the website first (`cd frontend && npm run build`) and keep
+`FRONTEND_URL=http://localhost:8000` in `.env`. One-time setup:
 
 ```bash
 sdkmanager "emulator" "platform-tools" "system-images;android-36;default;x86_64"
@@ -126,36 +132,12 @@ avdmanager create avd -n animetracker -k "system-images;android-36;default;x86_6
 On WSL it also needs `/dev/kvm` access (`sudo usermod -aG kvm $USER`, then `wsl --shutdown`) and
 `sudo apt install libnss3 libnspr4 libpulse0 libxkbfile1 libsm6 libice6`.
 
-**Testing against your own computer (Windows + WSL):** put the phone on the same Wi-Fi, find the
-computer's IPv4 address with `ipconfig`, then run in an *administrator* PowerShell:
+**Publishing on Google Play** needs a signed release build served over `https`; test builds allow plain `http`
+and are signed with a throwaway key.
 
-```powershell
-netsh interface portproxy add v4tov4 listenaddress=<PC-IP> listenport=8000 connectaddress=127.0.0.1 connectport=8000
-New-NetFirewallRule -DisplayName "Anime Tracker" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
-```
+## Production
 
-Then enter `<PC-IP>:8000` in the app. To undo:
-
-```powershell
-netsh interface portproxy delete v4tov4 listenaddress=<PC-IP> listenport=8000
-Remove-NetFirewallRule -DisplayName "Anime Tracker"
-```
-
-Linking AniList / MAL does not work in the app over a home-network address (their redirect goes
-to `localhost`). Link them in the computer's browser; it applies to the same account.
-
-These are debug builds: they allow plain `http`, and each is signed with a throwaway key, so
-uninstall the old app before installing a newer APK. Publishing on Google Play will need a
-release build signed with your own key, served over `https`.
-
-## Production (Docker)
-
-```bash
-cp .env.example .env    # set ENCRYPTION_KEY, client ids/secrets, COOKIE_SECURE=true
-PUBLIC_URL=https://your-domain docker compose up -d --build
-```
-
-This starts Postgres, the API (which serves the built SPA and runs `alembic upgrade head` on boot) and a separate worker.
+See [docs/DEPLOY.md](docs/DEPLOY.md): Docker, a Cloudflare Tunnel, and the Google Play release.
 
 To change the schema, edit the models, then run:
 

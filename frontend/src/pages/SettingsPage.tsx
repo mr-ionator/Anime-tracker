@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import DeleteAccount from "../components/DeleteAccount";
 import { openTutorial } from "../components/Tutorial";
 import { useMe } from "../hooks/queries";
 
@@ -26,7 +28,7 @@ export default function SettingsPage() {
       <div className="card space-y-5 p-5">
         <div>
           <label className="label">Email</label>
-          <div className="text-sm text-ink-300">{user.email} · <span className="capitalize">{user.plan}</span> plan</div>
+          <div className="text-sm text-ink-300">{user.email ?? "No email (you sign in with AniList or MyAnimeList)"} · <span className="capitalize">{user.plan}</span> plan</div>
         </div>
         <div>
           <label className="label" htmlFor="dn">Display name</label>
@@ -50,6 +52,10 @@ export default function SettingsPage() {
         {save.isSuccess && <p className="text-sm text-emerald-300">Saved.</p>}
         <div className="border-t border-ink-800 pt-5">
           <button className="btn-outline" onClick={openTutorial}>Replay tutorial</button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-800 pt-5">
+          <Link className="text-sm text-violet-300 hover:underline" to="/privacy">Privacy policy</Link>
+          <DeleteAccount />
         </div>
       </div>
     </div>
