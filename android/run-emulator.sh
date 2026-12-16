@@ -11,7 +11,8 @@ if ! curl -s -m 3 localhost:8000/api/health >/dev/null; then
   echo "Started the server."
 fi
 
-if ! "$ADB" get-state >/dev/null 2>&1; then
+# A phone that is still booting may not be visible to adb yet, so check the process too.
+if ! "$ADB" get-state >/dev/null 2>&1 && ! pgrep -f "qemu-system.* -avd animetracker" >/dev/null; then
   nohup "$SDK/emulator/emulator" -avd animetracker -no-audio -no-boot-anim \
     -gpu swiftshader_indirect >/tmp/anime-emulator.log 2>&1 &
   sleep 5
