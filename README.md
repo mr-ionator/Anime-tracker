@@ -115,6 +115,17 @@ your phone and open it (Android will ask you to allow installing from that sourc
 **Connect it:** on first launch, enter your server's address. A hosted server just needs its
 domain. To bake it in instead, set a repository variable named `SERVER_URL` on GitHub.
 
+**Testing on a virtual phone:** `android/run-emulator.sh` starts the server, boots an emulator and
+opens the app, where the server address is `10.0.2.2:8000`. It needs an APK built locally and, once:
+
+```bash
+sdkmanager "emulator" "platform-tools" "system-images;android-36;default;x86_64"
+avdmanager create avd -n animetracker -k "system-images;android-36;default;x86_64" -d pixel_6
+```
+
+On WSL it also needs `/dev/kvm` access (`sudo usermod -aG kvm $USER`, then `wsl --shutdown`) and
+`sudo apt install libnss3 libnspr4 libpulse0 libxkbfile1 libsm6 libice6`.
+
 **Testing against your own computer (Windows + WSL):** put the phone on the same Wi-Fi, find the
 computer's IPv4 address with `ipconfig`, then run in an *administrator* PowerShell:
 

@@ -1,11 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 
 export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -18,8 +17,9 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
     setError(null);
     try {
       const user = mode === "login" ? await api.login(email, password) : await api.signup(email, password, name || undefined);
+      // App swaps to the signed-in routes, which redirect away from /login and /signup.
+      // Navigating from here would race that swap and lose the destination.
       qc.setQueryData(["me"], user);
-      navigate(mode === "signup" ? "/integrations?welcome=1" : "/");
     } catch (err) {
       setError((err as Error).message);
     } finally {

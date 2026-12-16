@@ -39,7 +39,7 @@ export default function App() {
         <Route path="activity" element={<ActivityPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="login" element={<Navigate to="/" replace />} />
-        <Route path="signup" element={<Navigate to="/" replace />} />
+        <Route path="signup" element={<Navigate to="/integrations?welcome=1" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
