@@ -168,7 +168,7 @@ async def match_show(session: AsyncSession, user_id: int, ids: dict, season: int
         rows = (await session.execute(select(IdMap.anilist_id, IdMap.tvdb_season, IdMap.type).where(
             IdMap.tvdb_id == int(tvdb), IdMap.anilist_id.is_not(None)))).all()
         if rows:
-            return matching._pick_imdb(rows, ParsedVideo("tvdb", str(tvdb), season, episode))
+            return await matching.pick_imdb(session, rows, ParsedVideo("tvdb", str(tvdb), season, episode))
     return Match("not_anime")
 
 

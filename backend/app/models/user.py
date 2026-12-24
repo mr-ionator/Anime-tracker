@@ -8,6 +8,7 @@ from app.db import Base, UTCDateTime, utcnow
 DEFAULT_USER_SETTINGS = {
     "auto_complete": True,  # mark Completed when progress reaches total episodes
     "title_language": "english",  # english | romaji
+    "stremio_pages": "stremio",  # addon cards open Stremio's own (IMDb) pages, or "kitsu" pages
 }
 
 

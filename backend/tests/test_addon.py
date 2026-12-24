@@ -7,6 +7,7 @@ from app.db import utcnow
 from app.models import IdMap, Integration, NowPlaying
 from app.services import now_playing
 from app.services import stremio_sync
+from tests.conftest import make_anime
 
 
 async def addon_path(client) -> str:
@@ -104,3 +105,45 @@ async def test_watchers_are_synced_every_minute(authed, seeded, session, monkeyp
     await session.commit()
     await worker.tick_stremio(session)
     assert synced == [user_id]
+
+
+async def split_season(session):
+    """Attack on Titan-style: Stremio's season 3 is AniList's "Season 3" (12 eps) + "Season 3 Part 2" (10)."""
+    session.add_all([
+        make_anime(31, "Titan S3", 12, start_date={"year": 2018, "month": 7, "day": 23}),
+        make_anime(32, "Titan S3 Part 2", 10, start_date={"year": 2019, "month": 4, "day": 29}),
+        make_anime(33, "Titan OVA", 3, format="OVA"),
+        IdMap(anilist_id=31, kitsu_id=301, imdb_id="tt2560140", tvdb_season=3, type="TV"),
+        IdMap(anilist_id=32, kitsu_id=302, imdb_id="tt2560140", tvdb_season=3, type="TV"),
+        IdMap(anilist_id=33, kitsu_id=303, imdb_id="tt2560140", tvdb_season=0, type="OVA"),
+    ])
+    await session.commit()
+
+
+async def test_builtin_catalog_playback_splits_seasons(authed, session):
+    await split_season(session)
+    base = await addon_path(authed)
+    await authed.get(f"{base}/subtitles/series/tt2560140:3:13.json")
+    now = (await authed.get("/api/now-playing")).json()
+    assert (now["anime"]["id"], now["episode"]) == (32, 1)
+    await authed.get(f"{base}/subtitles/series/tt2560140:3:5.json")
+    now = (await authed.get("/api/now-playing")).json()
+    assert (now["anime"]["id"], now["episode"]) == (31, 5)
+
+
+async def test_cards_open_stremios_own_pages(authed, session):
+    await split_season(session)
+    base = await addon_path(authed)
+    for aid in (31, 33):
+        await authed.post("/api/library", json={"anime_id": aid, "status": "watching"})
+    entry = (await authed.post("/api/library", json={"anime_id": 32, "status": "watching"})).json()
+    await authed.patch(f"/api/library/{entry['id']}", json={"progress": 4})  # the latest one leads
+    metas = (await authed.get(f"{base}/catalog/anime/at-watching.json")).json()["metas"]
+    # one card per IMDb show; the OVA has no Stremio season, so it keeps its Kitsu page
+    assert sorted((m["id"], m["type"]) for m in metas) == [("kitsu:303", "anime"), ("tt2560140", "series")]
+    part2 = next(m for m in metas if m["id"] == "tt2560140")
+    assert part2["name"] == "Titan S3 Part 2"
+    assert "Next: S3 E17." in part2["description"]  # Part 2 episode 5 is season 3 episode 17
+    await authed.patch("/api/auth/me", json={"settings": {"stremio_pages": "kitsu"}})
+    metas = (await authed.get(f"{base}/catalog/anime/at-watching.json")).json()["metas"]
+    assert sorted(m["id"] for m in metas) == ["kitsu:301", "kitsu:302", "kitsu:303"]

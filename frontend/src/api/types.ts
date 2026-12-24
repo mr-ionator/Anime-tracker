@@ -18,7 +18,7 @@ export interface User {
   display_name: string | null;
   plan: string;
   timezone: string;
-  settings: { auto_complete?: boolean; title_language?: "english" | "romaji" };
+  settings: { auto_complete?: boolean; title_language?: "english" | "romaji"; stremio_pages?: "stremio" | "kitsu" };
 }
 
 export interface Anime {

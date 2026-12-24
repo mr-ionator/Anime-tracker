@@ -69,9 +69,48 @@ async def resolve(session: AsyncSession, user_id: int, item_id: str, parsed: Par
         ).all()
         if not rows:
             return Match("not_anime")  # Regular TV/movie from Cinemeta; not tracked.
-        return _pick_imdb(rows, parsed)
+        return await pick_imdb(session, rows, parsed)
 
     return Match("unmatched")
+
+
+SERIES_FORMATS = {"TV", "TV_SHORT", "ONA"}
+
+
+async def pick_imdb(session: AsyncSession, rows, parsed: ParsedVideo) -> Match:
+    """IMDb/TVDB show + season + episode -> the AniList entry, splitting seasons that AniList has in parts.
+
+    Stremio's built-in catalog (Cinemeta) numbers episodes like TVDB: Attack on Titan "Season 3" runs 1-22,
+    while AniList has "Season 3" (12 episodes) and "Season 3 Part 2" (10). Episode 13 is Part 2's episode 1.
+    """
+    match = _pick_imdb(rows, parsed)
+    if match.status == "matched" or parsed.season is None:
+        return match
+    parts = [r for r in rows if r.tvdb_season == parsed.season and (r.type or "").upper() in SERIES_FORMATS]
+    if len(parts) < 2:
+        return match
+    try:
+        animes = await anilist.ensure_anime(session, [r.anilist_id for r in parts])
+    except anilist.AniListError as exc:
+        log.warning("Couldn't load the parts of %s season %s: %s", parsed.base_id, parsed.season, exc)
+        return match
+    if len(animes) < len(parts):
+        return match
+    ordered = sorted(animes.values(), key=_start_key)
+    before = 0
+    for i, anime in enumerate(ordered):
+        last = i == len(ordered) - 1
+        if not anime.episodes and not last:
+            return match  # an earlier part with no episode count: can't tell where the next one starts
+        if last or parsed.episode <= before + anime.episodes:
+            return Match("matched", anime.id, before)
+        before += anime.episodes
+    return match
+
+
+def _start_key(anime) -> tuple:
+    d = anime.start_date or {}
+    return (d.get("year") or 9999, d.get("month") or 12, d.get("day") or 31, anime.id)
 
 
 def _pick_imdb(rows, parsed: ParsedVideo) -> Match:

@@ -7,6 +7,7 @@ Every user gets a link with a secret in it, so each request is tied to one accou
 import html
 import logging
 import re
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, quote
 
@@ -84,32 +85,87 @@ async def addon_manifest(token: str, session: DB):
 # ---------------------------------------------------------------- catalogs
 
 
-async def stremio_ids(session: DB, animes: list[Anime]) -> dict[int, tuple[str, str]]:
-    """AniList id -> (Stremio type, id). Kitsu ids address exactly one season; IMDb ids are the fallback."""
-    rows = (await session.execute(select(IdMap.anilist_id, IdMap.kitsu_id, IdMap.imdb_id).where(
-        IdMap.anilist_id.in_([a.id for a in animes])))).all()
-    kitsu = {a: k for a, k, _ in rows if k}
-    imdb = {a: i for a, _, i in rows if i}
+@dataclass
+class Card:
+    type: str  # anime | series | movie
+    id: str
+    season: int | None = None  # the Stremio season, for IMDb series
+    offset: int = 0  # Stremio episode = AniList episode + offset (seasons AniList splits into parts)
+
+
+async def stremio_ids(session: DB, animes: list[Anime], prefer: str = "stremio") -> dict[int, Card]:
+    """AniList id -> how to show it in Stremio.
+
+    "stremio" (the default, like Nami Catalogs' "IMDb>Kitsu"): use the IMDb id whenever the entry maps to a
+    real season, so the card opens Stremio's own page (Cinemeta), works with every stream addon and shows
+    up in Stremio's Continue Watching. Kitsu ids (one page per AniList entry) fill the gaps: specials, OVAs,
+    and shows IMDb doesn't split the way AniList does. "kitsu" always prefers Kitsu.
+    """
+    ids = [a.id for a in animes]
+    rows = (await session.execute(select(IdMap.anilist_id, IdMap.kitsu_id, IdMap.imdb_id, IdMap.tvdb_season).where(
+        IdMap.anilist_id.in_(ids)))).all()
+    kitsu = {a: k for a, k, _, _ in rows if k}
+    imdb = {a: (i, season) for a, _, i, season in rows if i}
+    offsets = await _part_offsets(session, {imdb[a.id] for a in animes if a.id in imdb})
     out = {}
     for a in animes:
-        if a.id in kitsu:
-            out[a.id] = ("anime", f"kitsu:{kitsu[a.id]}")
-        elif a.id in imdb:
-            out[a.id] = ("movie" if a.format == "MOVIE" else "series", imdb[a.id])
+        fmt = (a.format or "").upper()
+        tt, season = imdb.get(a.id, (None, None))
+        if tt and fmt == "MOVIE":
+            imdb_card = Card("movie", tt)
+        elif tt and season and season >= 1 and fmt in matching.SERIES_FORMATS:
+            imdb_card = Card("series", tt, season, offsets.get(a.id, 0))
+        else:
+            imdb_card = None
+        kitsu_card = Card("anime", f"kitsu:{kitsu[a.id]}") if a.id in kitsu else None
+        loose = Card("series", tt) if tt else None  # the whole show, when that's all we know
+        order = (kitsu_card, imdb_card) if prefer == "kitsu" else (imdb_card, kitsu_card)
+        card = order[0] or order[1] or loose
+        if card:
+            out[a.id] = card
     return out
 
 
-def describe(entry: UserAnime) -> str:
+async def _part_offsets(session: DB, seasons: set[tuple[str, int | None]]) -> dict[int, int]:
+    """Episodes that come before each part of a season AniList splits (Attack on Titan S3 Part 2 -> 12)."""
+    seasons = {(tt, s) for tt, s in seasons if s}
+    if not seasons:
+        return {}
+    rows = (await session.execute(select(IdMap.anilist_id, IdMap.imdb_id, IdMap.tvdb_season, IdMap.type).where(
+        IdMap.imdb_id.in_({tt for tt, _ in seasons}), IdMap.anilist_id.is_not(None)))).all()
+    groups: dict[tuple[str, int], list[int]] = {}
+    for r in rows:
+        if (r.imdb_id, r.tvdb_season) in seasons and (r.type or "").upper() in matching.SERIES_FORMATS:
+            groups.setdefault((r.imdb_id, r.tvdb_season), []).append(r.anilist_id)
+    split = [ids for ids in groups.values() if len(ids) > 1]
+    if not split:
+        return {}
+    known = {a.id: a for a in (await session.scalars(select(Anime).where(
+        Anime.id.in_([i for ids in split for i in ids])))).all()}
+    out = {}
+    for ids in split:
+        before = 0
+        for anime in sorted((known[i] for i in ids if i in known), key=matching._start_key):
+            out[anime.id] = before
+            before += anime.episodes or 0
+    return out
+
+
+def describe(entry: UserAnime, card: Card | None = None) -> str:
     a = entry.anime
     total = f" of {a.episodes}" if a.episodes else ""
     if entry.status == "watching":
-        text = f"Watched {entry.progress}{total}. Next: episode {entry.progress + 1}."
+        nxt = entry.progress + 1
+        where = f"S{card.season} E{nxt + card.offset}" if card and card.season else f"episode {nxt}"
+        text = f"Watched {entry.progress}{total}. Next: {where}."
     elif entry.status == "completed":
         text = "Completed" + (f" · your score {entry.score:g}/10" if entry.score is not None else "") + "."
     elif entry.progress:
         text = f"Stopped at episode {entry.progress}{total}."
     else:
         text = f"{a.episodes} episodes." if a.episodes else ""
+    if card and card.season and card.type == "series":
+        text = f"{display_title(a)} (season {card.season} in Stremio). {text}"
     return f"{text}\n\n{_plain(a.description)}".strip()
 
 
@@ -131,16 +187,17 @@ async def addon_catalog(token: str, kind: str, catalog_id: str, session: DB, ext
     else:
         query = query.order_by(UserAnime.updated_at.desc())
     entries = (await session.scalars(query.offset(skip).limit(PAGE))).unique().all()
-    ids = await stremio_ids(session, [e.anime for e in entries])
-    metas = []
+    ids = await stremio_ids(session, [e.anime for e in entries], user.setting("stremio_pages"))
+    metas, seen = [], set()
     for e in entries:
-        if e.anime_id not in ids:
-            continue  # no Kitsu or IMDb id: Stremio couldn't find streams for it
-        typ, sid = ids[e.anime_id]
+        card = ids.get(e.anime_id)
+        if card is None or card.id in seen:
+            continue  # no Kitsu or IMDb id (Stremio couldn't find streams), or another season of a show listed
+        seen.add(card.id)
         a = e.anime
         metas.append({
-            "id": sid, "type": typ, "name": display_title(a), "poster": a.poster, "posterShape": "poster",
-            "background": a.banner, "genres": a.genres, "description": describe(e),
+            "id": card.id, "type": card.type, "name": display_title(a), "poster": a.poster, "posterShape": "poster",
+            "background": a.banner, "genres": a.genres, "description": describe(e, card),
             "releaseInfo": str(a.season_year) if a.season_year else None,
         })
     return _json({"metas": metas})
