@@ -1,4 +1,4 @@
-# Anime Tracker
+# Ani Tracker
 
 A multi-user anime tracker that syncs automatically from **Stremio** and mirrors your list to **AniList** and **MyAnimeList**.
 
@@ -121,7 +121,7 @@ UI codebase, so **a feature added to the website is in the Android app too** as 
 server is updated. A new APK is only needed when something in `android/` changes.
 
 **Get the APK:** every push to `main` builds it on GitHub. Open the repo's **Actions** tab,
-pick the latest **Build** run and download `anime-tracker-apk`. Unzip it, copy the `.apk` to
+pick the latest **Build** run and download `ani-tracker-apk`. Unzip it, copy the `.apk` to
 your phone and open it (Android will ask you to allow installing from that source).
 
 **Build it yourself:** with JDK 17 and the Android SDK installed, run `gradle assembleDebug` in

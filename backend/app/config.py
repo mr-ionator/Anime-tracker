@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
-    app_name: str = "Anime Tracker"
+    app_name: str = "Ani Tracker"
     environment: str = "development"  # development | production
     database_url: str = "sqlite+aiosqlite:///./anime_tracker.db"
 
@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    email_from: str = "Anime Tracker <no-reply@localhost>"
+    email_from: str = "Ani Tracker <no-reply@localhost>"
     # Shown on the privacy policy and account deletion pages.
     support_email: str = ""
 

@@ -8,12 +8,12 @@ def serverUrl = (project.findProperty('serverUrl') ?: '').toString().replaceAll(
 def keystore = System.getenv('ANDROID_KEYSTORE')
 
 android {
-    namespace 'io.github.mrionator.animetracker'
+    namespace 'io.github.mrionator.anitracker'
     compileSdk 36
 
     defaultConfig {
         // Permanent once published on Google Play.
-        applicationId 'io.github.mrionator.animetracker'
+        applicationId 'io.github.mrionator.anitracker'
         minSdk 26
         targetSdk 36
         // Play needs a higher number for every upload.

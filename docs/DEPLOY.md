@@ -65,7 +65,7 @@ Do this on the computer with the Android SDK.
 android/create-upload-key.sh
 ```
 
-Choose a strong password and back up `~/.android/anime-tracker-upload.jks` with it.
+Choose a strong password and back up `~/.android/ani-tracker-upload.jks` with it.
 
 ```bash
 android/build-release.sh https://anime.example.com
@@ -74,7 +74,7 @@ android/build-release.sh https://anime.example.com
 This produces `android/app/build/outputs/bundle/release/app-release.aab`. Commit your changes before each
 upload: the version number is the number of commits.
 
-The application id `io.github.mrionator.animetracker` cannot be changed after the first upload. If you want
+The application id `io.github.mrionator.anitracker` cannot be changed after the first upload. If you want
 a brand name in it, change `applicationId` (and the sign-in link scheme in `AndroidManifest.xml` and
 `APP_SCHEME` in `backend/app/api/routes/signin.py`) before then.
 

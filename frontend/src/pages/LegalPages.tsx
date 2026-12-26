@@ -9,7 +9,7 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="mb-4 text-2xl font-semibold">{title}</h1>
       <div className="space-y-4 text-sm leading-relaxed text-ink-300">{children}</div>
-      <p className="mt-8 text-sm"><Link className="text-violet-300 hover:underline" to="/">Back to Anime Tracker</Link></p>
+      <p className="mt-8 text-sm"><Link className="text-violet-300 hover:underline" to="/">Back to Ani Tracker</Link></p>
     </div>
   );
 }

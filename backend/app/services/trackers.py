@@ -31,7 +31,7 @@ from app.services.progress import log_event
 from app.services.stremio import ParsedVideo, parse_stremio_time
 
 log = logging.getLogger(__name__)
-USER_AGENT = "AnimeTracker/1.0"
+USER_AGENT = "AniTracker/1.0"
 NAMES = {"trakt": "Trakt", "simkl": "Simkl"}
 
 TRAKT_AUTH = "https://trakt.tv/oauth/authorize"
@@ -129,7 +129,7 @@ async def call(provider: str, token: str, method: str, path: str, params: dict |
         headers |= {"trakt-api-version": "2", "trakt-api-key": s.trakt_client_id, "Content-Type": "application/json"}
         url = f"{TRAKT_API}{path}"
     else:
-        params |= {"client_id": s.simkl_client_id, "app-name": "anime-tracker", "app-version": "1.0"}
+        params |= {"client_id": s.simkl_client_id, "app-name": "ani-tracker", "app-version": "1.0"}
         url = f"{SIMKL_API}{path}"
     async with httpx.AsyncClient(timeout=30) as client:
         resp = await client.request(method, url, headers=headers, params=params)

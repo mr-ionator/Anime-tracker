@@ -1,4 +1,4 @@
-package io.github.mrionator.animetracker;
+package io.github.mrionator.anitracker;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -26,7 +26,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 
 /**
- * The Android app is a shell around the web app served by your Anime Tracker server,
+ * The Android app is a shell around the web app served by your Ani Tracker server,
  * so every feature added to the website shows up here without a new APK.
  */
 public class MainActivity extends Activity {
@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
 
     private void openExternally(Uri target) {
         String scheme = target.getScheme();
-        // stremio: installs the Anime Tracker addon in the Stremio app.
+        // stremio: installs the Ani Tracker addon in the Stremio app.
         if (!("http".equals(scheme) || "https".equals(scheme) || "mailto".equals(scheme) || "stremio".equals(scheme))) {
             return;
         }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Anime Tracker</string>
+    <string name="app_name">Ani Tracker</string>
     <string name="offline_title">Can\'t connect</string>
     <string name="offline_help">Check your internet connection and try again.</string>
     <string name="retry">Try again</string>

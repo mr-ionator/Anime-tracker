@@ -8,7 +8,7 @@ ADB="$SDK/platform-tools/adb"
 APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 
 if ! curl -s -m 3 localhost:8000/api/health >/dev/null; then
-  (cd "$ROOT/backend" && nohup .venv/bin/uvicorn app.main:app --port 8000 >/tmp/anime-tracker.log 2>&1 &)
+  (cd "$ROOT/backend" && nohup .venv/bin/uvicorn app.main:app --port 8000 >/tmp/ani-tracker.log 2>&1 &)
   echo "Started the server."
 fi
 
@@ -27,5 +27,5 @@ timeout 180 "$ADB" wait-for-device shell 'while [ "$(getprop sys.boot_completed)
 "$ADB" reverse tcp:8000 tcp:8000 >/dev/null
 (cd "$ROOT/android" && "$GRADLE" assembleDebug -q)
 "$ADB" install -r "$APK" >/dev/null
-"$ADB" shell am start -n io.github.mrionator.animetracker/.MainActivity >/dev/null
+"$ADB" shell am start -n io.github.mrionator.anitracker/.MainActivity >/dev/null
 echo "Ready."

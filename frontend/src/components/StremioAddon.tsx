@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { useMe } from "../hooks/queries";
 import { timeAgo } from "../lib/format";
 
-/** Install the personal Anime Tracker addon in Stremio. */
+/** Install the personal Ani Tracker addon in Stremio. */
 export default function StremioAddon() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["stremio-addon"], queryFn: api.addonStatus });
@@ -26,7 +26,7 @@ export default function StremioAddon() {
       <div className="flex items-start gap-3">
         <img src="/icon-256.png" alt="" className="h-10 w-10 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">Anime Tracker addon for Stremio</h2>
+          <h2 className="font-semibold">Ani Tracker addon for Stremio</h2>
           <ul className="mt-1 list-disc space-y-0.5 pl-4 text-sm text-ink-300">
             <li>Your Watching, Plan to Watch, On Hold, Completed and Dropped lists appear on Stremio’s home screen. Tap one to play it.</li>
             <li>The moment an episode starts, it shows here as <b>Now watching</b>, with when the episode and the rest of the season will end. That includes episodes you start from Stremio’s own Discover or search.</li>

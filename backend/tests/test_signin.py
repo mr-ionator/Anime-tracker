@@ -134,7 +134,7 @@ async def test_android_app_sign_in(client, session):
     mock_google(respx.mock, address="droid@example.com")
     r = await google(client, await start(client, "google", app_challenge=challenge))  # system browser
     ticket = re.search(r"ticket=([\w-]+)", r.text).group(1)
-    assert "io.github.mrionator.animetracker://auth" in r.text
+    assert "io.github.mrionator.anitracker://auth" in r.text
     assert await count(session, UserSession) == 0
     async with new_client() as webview:
         wrong = await webview.get("/api/auth/app-login", params={"ticket": ticket, "verifier": "x" * 43})

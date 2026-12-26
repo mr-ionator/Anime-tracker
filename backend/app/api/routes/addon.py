@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 addon = APIRouter(prefix="/stremio/{token}", tags=["stremio addon"], include_in_schema=False)
 api = APIRouter(prefix="/api", tags=["stremio addon"])
 
-ADDON_ID = "io.github.mrionator.animetracker"
+ADDON_ID = "io.github.mrionator.anitracker"
 CATALOGS = [("watching", "Watching"), ("plan_to_watch", "Plan to Watch"), ("on_hold", "On Hold"),
             ("completed", "Completed"), ("dropped", "Dropped")]
 PAGE = 100
@@ -46,7 +46,7 @@ def _json(data: dict, max_age: int = 0) -> JSONResponse:
 async def _user(session: DB, token: str) -> User:
     key = await session.scalar(select(AddonKey).where(AddonKey.token_hash == hash_token(token)))
     if key is None:
-        raise HTTPException(404, "Unknown addon link. Install the addon again from Anime Tracker.")
+        raise HTTPException(404, "Unknown addon link. Install the addon again from Ani Tracker.")
     now = utcnow()
     if key.last_used_at is None or now - key.last_used_at > timedelta(minutes=10):
         key.last_used_at = now
@@ -59,8 +59,8 @@ def manifest() -> dict:
     return {
         "id": ADDON_ID,
         "version": "1.0.0",
-        "name": "Anime Tracker",
-        "description": "Your Anime Tracker lists in Stremio. Episodes you play are tracked live and "
+        "name": "Ani Tracker",
+        "description": "Your Ani Tracker lists in Stremio. Episodes you play are tracked live and "
                        "update your progress, AniList and MyAnimeList.",
         "logo": f"{s.api_url}/icon-256.png",
         "resources": [
@@ -214,7 +214,7 @@ async def addon_meta(token: str, kind: str, meta_id: str, session: DB):
 
     async def from_kitsu_addon():
         url = f"{get_settings().kitsu_addon_url}/meta/anime/{meta_id}.json"
-        async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "AnimeTracker-StremioAddon/1.0"}) as client:
+        async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "AniTracker-StremioAddon/1.0"}) as client:
             resp = await client.get(url)
         resp.raise_for_status()
         return resp.json()

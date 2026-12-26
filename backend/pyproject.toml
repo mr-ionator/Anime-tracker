@@ -1,7 +1,7 @@
 [project]
-name = "anime-tracker"
+name = "ani-tracker"
 version = "0.1.0"
-description = "Anime tracker with Stremio sync, AniList/MAL push, stats and recommendations"
+description = "Ani Tracker: anime tracker with Stremio sync, AniList/MAL push, stats and recommendations"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",

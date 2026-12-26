@@ -7,7 +7,7 @@ export default function AuthShell({ children }: { children: ReactNode }) {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
-          <h1 className="text-2xl font-semibold">Anime Tracker</h1>
+          <h1 className="text-2xl font-semibold">Ani Tracker</h1>
           <p className="mt-1 text-sm text-ink-400">Track, sort and discover anime, synced with Stremio.</p>
         </div>
         {children}

@@ -54,6 +54,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v5
         with:
-          name: anime-tracker-apk
+          name: ani-tracker-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

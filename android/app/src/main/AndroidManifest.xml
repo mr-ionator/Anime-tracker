@@ -26,7 +26,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="io.github.mrionator.animetracker" android:host="auth" />
+                <data android:scheme="io.github.mrionator.anitracker" android:host="auth" />
             </intent-filter>
         </activity>
     </application>

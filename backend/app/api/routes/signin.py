@@ -32,7 +32,7 @@ GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo"
 ANILIST_AUTH = "https://anilist.co/api/v2/oauth/authorize"
 # The Android app registers this scheme to receive the result of a browser sign-in.
-APP_SCHEME = "io.github.mrionator.animetracker"
+APP_SCHEME = "io.github.mrionator.anitracker"
 BROWSER_COOKIE = "at_oauth"
 PROVIDER_NAMES = {"google": "Google", "anilist": "AniList", "mal": "MyAnimeList"}
 
@@ -65,9 +65,9 @@ def _to_android(params: dict) -> HTMLResponse:
     return HTMLResponse(f"""<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="0;url={url}">
-<title>Return to Anime Tracker</title>
+<title>Return to Ani Tracker</title>
 <body style="font-family:sans-serif;background:#0b0b12;color:#f4f4f5;text-align:center;padding:3em 1em">
-<p><a style="color:#c4b5fd;font-size:1.2em" href="{url}">Return to Anime Tracker</a></p>""")
+<p><a style="color:#c4b5fd;font-size:1.2em" href="{url}">Return to Ani Tracker</a></p>""")
 
 
 def login_error(message: str, app: bool) -> Response:
@@ -205,7 +205,7 @@ async def forgot_password(body: ForgotIn, session: DB):
 
 
 async def _send_reset(_session, address: str, link: str) -> None:
-    await email.send(address, "Reset your Anime Tracker password",
+    await email.send(address, "Reset your Ani Tracker password",
                      f"Open this link to choose a new password. It works once and expires in an hour.\n\n{link}\n\n"
                      "If you didn't ask for this, you can ignore this email.")
 

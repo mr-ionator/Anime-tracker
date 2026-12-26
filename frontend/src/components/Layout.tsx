@@ -47,7 +47,7 @@ export default function Layout({ user }: { user: User }) {
       <aside className="hidden w-60 shrink-0 flex-col border-r border-ink-800 bg-ink-900/60 px-3 py-5 md:flex">
         <div className="mb-6 flex items-center gap-2 px-2">
           <img src="/favicon.svg" alt="" className="h-7 w-7" />
-          <span className="text-lg font-semibold tracking-tight">Anime Tracker</span>
+          <span className="text-lg font-semibold tracking-tight">Ani Tracker</span>
         </div>
         <nav className="flex flex-col gap-0.5">
           {NAV.map(({ to, label, icon: Icon, end }) => (

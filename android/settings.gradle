@@ -11,5 +11,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = 'anime-tracker'
+rootProject.name = 'ani-tracker'
 include ':app'

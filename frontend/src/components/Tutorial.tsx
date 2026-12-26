@@ -12,7 +12,7 @@ export const openTutorial = () => window.dispatchEvent(new Event(OPEN_EVENT));
 const STEPS: { icon: LucideIcon; title: string; text: string; points: string[] }[] = [
   {
     icon: Sparkles,
-    title: "Welcome to Anime Tracker",
+    title: "Welcome to Ani Tracker",
     text: "Keep track of everything you watch, sort it your way and find what to watch next.",
     points: ["This quick tour takes under a minute.", "You can skip it and replay it later from Settings."],
   },
