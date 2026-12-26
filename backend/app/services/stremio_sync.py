@@ -143,6 +143,7 @@ async def sync_user(session: AsyncSession, user_id: int) -> SyncSummary:
             log.exception("Failed to process Stremio item %s", item.get("_id"))
             await log_event(session, user_id, "error", "stremio", f"Could not process {item.get('name')}: {exc}")
     summary.changed = len(items)
+    await resort_unplayed(session, user_id)
     integ.last_sync_at = utcnow()
     integ.last_error = None
     await session.commit()
@@ -173,8 +174,12 @@ async def _process_item(
     state = item.get("state") or {}
     video_id = state.get("video_id") or (item_id if item.get("type") == "movie" else None)
     watched_at = parse_stremio_time(state.get("lastWatched"))
-    if not video_id or watched_at is None or si.match_status == "ignored":
-        return  # in library but never played, or user chose to ignore it
+    if si.match_status == "ignored":
+        return  # the user hid it
+    if not video_id or watched_at is None:  # in the library, never played
+        if first_seen or si.match_status == "unmatched":
+            await _sort_unplayed(session, si)
+        return
 
     parsed = parse_video_id(item_id, video_id)
     ratio = watch_ratio(state)
@@ -217,6 +222,21 @@ async def _process_item(
         duration_ms=state.get("duration"),
         summary=summary,
     )
+
+
+async def _sort_unplayed(session: AsyncSession, si: StremioItem) -> None:
+    found = await matching.known_anime(session, si.stremio_id)
+    si.match_status = found.status
+    si.matched_anime_id = found.anime_id
+
+
+async def resort_unplayed(session: AsyncSession, user_id: int) -> None:
+    """Library items that were never played used to be filed under Needs matching. Sort them properly."""
+    stale = (await session.scalars(select(StremioItem).where(
+        StremioItem.user_id == user_id, StremioItem.match_status == "unmatched",
+        StremioItem.last_video_id.is_(None)))).all()
+    for si in stale:
+        await _sort_unplayed(session, si)
 
 
 async def resolve_manually(

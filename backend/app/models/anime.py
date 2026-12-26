@@ -55,7 +55,11 @@ class IdMap(Base):
     """Cross-site id mapping (Fribb/anime-lists)."""
 
     __tablename__ = "id_map"
-    __table_args__ = (Index("ix_id_map_imdb", "imdb_id"),)
+    __table_args__ = (
+        Index("ix_id_map_imdb", "imdb_id"),
+        Index("ix_id_map_tmdb_tv", "tmdb_tv_id"),
+        Index("ix_id_map_tmdb_movie", "tmdb_movie_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     anilist_id: Mapped[int | None] = mapped_column(Integer, index=True)
@@ -64,6 +68,11 @@ class IdMap(Base):
     imdb_id: Mapped[str | None] = mapped_column(String(16))
     tvdb_id: Mapped[int | None] = mapped_column(BigInteger)
     tvdb_season: Mapped[int | None] = mapped_column(Integer)
+    # Episodes of the TVDB season that come before this entry (Attack on Titan S3 Part 2 -> 12).
+    episode_offset: Mapped[int | None] = mapped_column(Integer)
+    tmdb_tv_id: Mapped[int | None] = mapped_column(Integer)
+    tmdb_movie_id: Mapped[int | None] = mapped_column(Integer)
+    tmdb_season: Mapped[int | None] = mapped_column(Integer)
     type: Mapped[str | None] = mapped_column(String(20))
 
 

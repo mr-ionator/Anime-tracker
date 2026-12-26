@@ -2,7 +2,7 @@ import httpx
 import respx
 from sqlalchemy import select
 
-from app.models import IdMap, Integration, User, WatchLog
+from app.models import IdMap, Integration, StremioItem, User, WatchLog
 from app.services.crypto import encrypt
 from tests.conftest import signup
 
@@ -182,3 +182,42 @@ async def test_upsert_media_dedupes_within_batch(session):
     rows = await upsert_media(session, [m, dict(m, episodes=12), m])
     await session.commit()
     assert list(rows) == [777]
+
+
+def _unplayed(item_id, name, kind="series"):
+    return {"_id": item_id, "name": name, "type": kind, "poster": None, "removed": False, "temp": False,
+            "state": {"video_id": None, "timeOffset": 0, "duration": 0, "lastWatched": None}}
+
+
+@respx.mock
+async def test_library_items_never_played_are_not_flagged(authed, seeded, session):
+    await _connect_stremio(session)
+    session.add(IdMap(anilist_id=2, tmdb_movie_id=4242, type="MOVIE"))
+    await session.commit()
+    ids = [["tt0903747", 1], ["tt1111111", 1], ["kitsu:500", 1], ["tmdb:777", 1], ["tmdb:4242", 1], ["onepace", 1]]
+    respx.post(f"{STREMIO}/datastoreMeta").mock(return_value=httpx.Response(200, json={"result": ids}))
+    respx.post(f"{STREMIO}/datastoreGet").mock(return_value=httpx.Response(200, json={"result": [
+        _unplayed("tt0903747", "Breaking Bad"), _unplayed("tt1111111", "Alpha"), _unplayed("kitsu:500", "Alpha"),
+        _unplayed("tmdb:777", "Some Film", "movie") | {"state": {"video_id": "tmdb:777", "timeOffset": 10,
+                                                                 "duration": 100, "lastWatched": "2026-12-08T20:00:00.000Z"}},
+        _unplayed("tmdb:4242", "Anime Film", "movie"), _unplayed("onepace", "One Pace"),
+    ]}))
+    assert (await authed.post("/api/integrations/stremio/sync")).json()["unmatched"] == 0
+    assert (await authed.get("/api/stremio/items", params={"status": "unmatched"})).json() == []
+    not_anime = (await authed.get("/api/stremio/items", params={"status": "not_anime"})).json()
+    assert sorted(i["name"] for i in not_anime) == ["Breaking Bad", "Some Film"]
+    rows = dict((await session.execute(select(StremioItem.stremio_id, StremioItem.match_status))).all())
+    assert rows["tt1111111"] == rows["kitsu:500"] == rows["tmdb:4242"] == "matched"
+    assert rows["onepace"] == "unplayed"  # unknown id: asked about only once it's played
+
+
+async def test_split_season_uses_id_map_offsets(session, seeded):
+    from app.services import matching
+    from app.services.stremio import parse_video_id
+    session.add_all([IdMap(anilist_id=1, imdb_id="tt5", tvdb_season=3, type="TV"),
+                     IdMap(anilist_id=2, imdb_id="tt5", tvdb_season=3, episode_offset=12, type="TV")])
+    await session.commit()
+    for vid, expected in [("tt5:3:12", (1, 12)), ("tt5:3:13", (2, 1))]:
+        p = parse_video_id("tt5", vid)
+        m = await matching.resolve(session, 0, "tt5", p)
+        assert (m.anime_id, p.episode - m.episode_offset) == expected

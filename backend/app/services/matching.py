@@ -10,14 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models import IdMap, StremioOverride
 from app.services import anilist
-from app.services.stremio import ParsedVideo
+from app.services.stremio import ParsedVideo, parse_video_id
 
 log = logging.getLogger(__name__)
 
 
 @dataclass
 class Match:
-    status: str  # matched | unmatched | not_anime
+    status: str  # matched | unmatched | not_anime | unplayed (in the library, never played, can't tell yet)
     anime_id: int | None = None
     episode_offset: int = 0
 
@@ -59,22 +59,47 @@ async def resolve(session: AsyncSession, user_id: int, item_id: str, parsed: Par
                 log.warning("MAL→AniList lookup failed: %s", exc)
         return Match("matched", anilist_id) if anilist_id else Match("unmatched")
 
-    if parsed.provider == "imdb":
-        rows = (
-            await session.execute(
-                select(IdMap.anilist_id, IdMap.tvdb_season, IdMap.type).where(
-                    IdMap.imdb_id == parsed.base_id, IdMap.anilist_id.is_not(None)
-                )
-            )
-        ).all()
+    if parsed.provider in ("imdb", "tmdb"):
+        rows = await show_rows(session, parsed)
         if not rows:
-            return Match("not_anime")  # Regular TV/movie from Cinemeta; not tracked.
+            return Match("not_anime")  # a regular TV show or movie: not tracked
         return await pick_imdb(session, rows, parsed)
 
     return Match("unmatched")
 
 
 SERIES_FORMATS = {"TV", "TV_SHORT", "ONA"}
+_ROW = (IdMap.anilist_id, IdMap.tvdb_season, IdMap.type, IdMap.episode_offset)
+
+
+async def show_rows(session: AsyncSession, parsed: ParsedVideo) -> list:
+    """Id-map rows for an IMDb or TMDB show/movie. Seasons are TVDB-style (TMDB's are the same for anime)."""
+    has = IdMap.anilist_id.is_not(None)
+    if parsed.provider == "imdb":
+        return (await session.execute(select(*_ROW).where(IdMap.imdb_id == parsed.base_id, has))).all()
+    tmdb = int(parsed.base_id)
+    if parsed.season is None:  # a movie, or a show Stremio listed without an episode
+        movies = (await session.execute(select(*_ROW).where(IdMap.tmdb_movie_id == tmdb, has))).all()
+        if movies:
+            return movies
+    return (await session.execute(select(*_ROW).where(IdMap.tmdb_tv_id == tmdb, has))).all()
+
+
+async def known_anime(session: AsyncSession, item_id: str) -> Match:
+    """Sort a Stremio library item that hasn't been played yet: anime we know, not anime, or can't tell.
+
+    Nothing is asked of the user until something is actually played ("unplayed" stays out of Needs matching).
+    """
+    parsed = parse_video_id(item_id, None)
+    if parsed.provider in ("imdb", "tmdb"):
+        rows = await show_rows(session, parsed)
+        if not rows:
+            return Match("not_anime")
+        return Match("matched", rows[0].anilist_id) if len(rows) == 1 else Match("unplayed")
+    if parsed.provider in ("kitsu", "mal", "anilist"):
+        found = await resolve(session, 0, item_id, parsed)
+        return found if found.status == "matched" else Match("unplayed")
+    return Match("unplayed")
 
 
 async def pick_imdb(session: AsyncSession, rows, parsed: ParsedVideo) -> Match:
@@ -89,6 +114,13 @@ async def pick_imdb(session: AsyncSession, rows, parsed: ParsedVideo) -> Match:
     parts = [r for r in rows if r.tvdb_season == parsed.season and (r.type or "").upper() in SERIES_FORMATS]
     if len(parts) < 2:
         return match
+    starts = sorted(((getattr(r, "episode_offset", None) or 0), r.anilist_id) for r in parts)
+    if len({o for o, _ in starts}) == len(starts):  # the id map says where each part starts
+        before, anilist_id = starts[0]
+        for offset, aid in starts:
+            if offset < parsed.episode:
+                before, anilist_id = offset, aid
+        return Match("matched", anilist_id, before)
     try:
         animes = await anilist.ensure_anime(session, [r.anilist_id for r in parts])
     except anilist.AniListError as exc:
@@ -137,6 +169,10 @@ def _int(v) -> int | None:
         return None
 
 
+def _season_field(value, key: str) -> int | None:
+    return _int(value.get(key)) if isinstance(value, dict) else _int(value)
+
+
 def parse_id_map(entries: list[dict]) -> list[dict]:
     rows = []
     for e in entries:
@@ -144,14 +180,21 @@ def parse_id_map(entries: list[dict]) -> list[dict]:
         if isinstance(imdb, list):
             imdb = imdb[0] if imdb else None
         season = e.get("season")
-        tvdb_season = _int(season.get("tvdb")) if isinstance(season, dict) else _int(season)
+        tmdb = e.get("themoviedb_id") if isinstance(e.get("themoviedb_id"), dict) else {}
+        movie = tmdb.get("movie")
+        if isinstance(movie, list):
+            movie = movie[0] if movie else None
         row = {
             "anilist_id": _int(e.get("anilist_id")),
             "mal_id": _int(e.get("mal_id")),
             "kitsu_id": _int(e.get("kitsu_id")),
             "imdb_id": imdb if isinstance(imdb, str) and imdb.startswith("tt") else None,
             "tvdb_id": _int(e.get("thetvdb_id") or e.get("tvdb_id")),
-            "tvdb_season": tvdb_season,
+            "tvdb_season": _season_field(season, "tvdb"),
+            "episode_offset": _season_field(e.get("episode_offset"), "tvdb"),
+            "tmdb_tv_id": _int(tmdb.get("tv")),
+            "tmdb_movie_id": _int(movie),
+            "tmdb_season": _season_field(season, "tmdb") if isinstance(season, dict) else None,
             "type": (e.get("type") or None),
         }
         if row["anilist_id"] or row["mal_id"]:

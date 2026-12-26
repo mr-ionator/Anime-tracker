@@ -78,7 +78,7 @@ _NUM = re.compile(r"^\d+$")
 
 @dataclass(frozen=True)
 class ParsedVideo:
-    provider: str  # kitsu | imdb | mal | anilist | unknown
+    provider: str  # kitsu | imdb | tmdb | mal | anilist | unknown
     base_id: str  # provider-specific id, e.g. "12345" or "tt0388629"
     season: int | None
     episode: int  # 1-based episode within season (1 for movies)
@@ -94,7 +94,7 @@ def parse_video_id(item_id: str, video_id: str | None) -> ParsedVideo:
             return ParsedVideo("imdb", parts[0], nums[0], max(nums[1], 1))
         return ParsedVideo("imdb", parts[0], None, 1)
     prefix = parts[0].lower()
-    if prefix in ("kitsu", "mal", "anilist") and len(parts) >= 2 and _NUM.match(parts[1]):
+    if prefix in ("kitsu", "mal", "anilist", "tmdb") and len(parts) >= 2 and _NUM.match(parts[1]):
         nums = [int(p) for p in parts[2:] if _NUM.match(p)]
         if len(nums) >= 2:  # some addons use provider:id:season:episode
             return ParsedVideo(prefix, parts[1], nums[0], max(nums[1], 1))

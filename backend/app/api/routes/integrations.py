@@ -13,11 +13,11 @@ from app.config import get_settings
 from app.db import utcnow
 from app.models import Anime, Integration, OAuthState, PushQueue, StremioItem, User
 from app.schemas import MatchIn, StremioConnect, StremioLinkIn, anime_to_dict
-from app.services import accounts, anilist, mal, oauth, stremio, trackers
+from app.services import accounts, anilist, mal, matching, oauth, stremio, trackers
 from app.services.crypto import encrypt, new_token
 from app.services.list_sync import clear_queue_for, import_anilist, import_mal
 from app.services.progress import log_event
-from app.services.stremio import StremioAuthError, StremioClient, StremioError
+from app.services.stremio import StremioAuthError, StremioClient, StremioError, parse_video_id
 from app.services.stremio_sync import resolve_manually, sync_user
 from app.worker import run_in_background
 
@@ -209,7 +209,15 @@ async def match_item(item_id: int, body: MatchIn, user: CurrentUser, session: DB
 @router.post("/stremio/items/{item_id}/ignore")
 async def ignore_item(item_id: int, user: CurrentUser, session: DB, ignored: bool = True):
     item = await _get_item(session, user.id, item_id)
-    item.match_status = "ignored" if ignored else "unmatched"
+    if ignored:
+        item.match_status = "ignored"
+    elif item.last_video_id is None:  # never played: sort it like a new library item
+        found = await matching.known_anime(session, item.stremio_id)
+        item.match_status, item.matched_anime_id = found.status, found.anime_id
+    else:
+        found = await matching.resolve(session, user.id, item.stremio_id,
+                                       parse_video_id(item.stremio_id, item.last_video_id))
+        item.match_status, item.matched_anime_id = found.status, found.anime_id
     await session.commit()
     return {"ok": True}
 
