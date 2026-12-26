@@ -18,43 +18,49 @@ whenever it sleeps.
 
 ## 1. Domain and server
 
-1. Create a Cloudflare account and add a domain (buy one there, or point an existing one at Cloudflare).
-2. Get a Linux server and install Docker on it.
-3. In Cloudflare, open **Zero Trust** and create a **tunnel** of type *cloudflared*. Copy its token.
-4. Give the tunnel a **public hostname** (for example `anime.example.com`) with the service `http://api:8000`.
+1. **Domain:** in Cloudflare, buy one under **Domain Registration** (or move an existing one's DNS to Cloudflare).
+2. **Server:** an [Oracle Cloud Always Free](https://www.oracle.com/cloud/free/) machine. Create an instance
+   with **Ubuntu 24.04**, shape **VM.Standard.A1.Flex** (Ampere, ARM) with 1–4 OCPUs and 6–24 GB memory, and
+   download the SSH key it offers. If A1 says "out of capacity", try another availability domain, try again
+   later, or use **VM.Standard.E2.1.Micro** (1 GB; the setup script adds swap). No ports need opening: the
+   tunnel connects out from the server.
+3. **Tunnel:** in Cloudflare, **Zero Trust → Networks → Tunnels → Create a tunnel** (type *Cloudflared*).
+   Copy the token from the install command it shows (the long text after `--token`). Then add a
+   **public hostname**: your domain (or a subdomain such as `ani`), service type `HTTP`, URL `api:8000`.
 
-## 2. Keys
+## 2. Install
 
-On the server, `git clone` this repository, `cp .env.example .env` and fill in:
+SSH into the server and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mr-ionator/Anime-tracker/main/deploy/setup-server.sh -o setup.sh
+bash setup.sh
+```
+
+The first run installs Docker, downloads the app, asks for your site address and tunnel token, and makes a
+new encryption key. Then add the keys below with `nano ~/ani-tracker/.env` and run `bash setup.sh` again to
+start. Running it again later updates to the newest version (migrations run on start).
 
 | Setting | Where it comes from |
 |---|---|
-| `PUBLIC_URL` | `https://anime.example.com` |
-| `CLOUDFLARE_TUNNEL_TOKEN` | step 1 |
-| `ENCRYPTION_KEY` | `python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`. Keep a copy: without it stored connections can't be read |
 | `GOOGLE_CLIENT_ID` / `SECRET` | [Google Cloud credentials](https://console.cloud.google.com/apis/credentials): OAuth client, *Web application*, redirect `PUBLIC_URL/api/auth/google/callback`. Publish the consent screen, or only test users can sign in |
-| `ANILIST_CLIENT_ID` / `SECRET` | [AniList developer settings](https://anilist.co/settings/developer), redirect `PUBLIC_URL/api/integrations/anilist/callback`. One redirect per client, so make a separate one for local development |
-| `MAL_CLIENT_ID` / `SECRET` | [MAL API config](https://myanimelist.net/apiconfig), type *web*, redirect `PUBLIC_URL/api/integrations/mal/callback` |
+| `ANILIST_CLIENT_ID` / `SECRET` | [AniList developer settings](https://anilist.co/settings/developer), redirect `PUBLIC_URL/api/integrations/anilist/callback`. One redirect per client, so keep a separate one for local development |
+| `MAL_CLIENT_ID` / `SECRET` | [MAL API config](https://myanimelist.net/apiconfig): add `PUBLIC_URL/api/integrations/mal/callback` as a second line under the local redirect |
 | `TRAKT_CLIENT_ID` / `SECRET` (optional) | [Trakt apps](https://trakt.tv/oauth/applications), redirect `PUBLIC_URL/api/integrations/trakt/callback` |
 | `SIMKL_CLIENT_ID` / `SECRET` (optional) | [Simkl developer settings](https://simkl.com/settings/developer/), redirect `PUBLIC_URL/api/integrations/simkl/callback`. Free until the app earns US$150 a month; then Simkl requires a commercial licence |
 | `SMTP_*`, `EMAIL_FROM` | an email service such as Resend or Brevo (verify your domain with it) |
 | `SUPPORT_EMAIL` | a contact address for the privacy page. It is public, so don't use a personal one |
 
-Keep `.env` on the server only. Never commit it or paste it into a chat.
+Keep `.env` on the server only, and keep a private copy of `ENCRYPTION_KEY`: without it, saved connections
+can't be read. Never commit it or paste it into a chat.
 
-## 3. Start it
-
-```bash
-docker compose --profile tunnel up -d --build
-```
-
-Open `https://anime.example.com`. To update later: `git pull`, then the same command. The website and the
-Android app both pick up the change; database migrations run on start.
-
-Back up the database regularly:
+## 3. Look after it
 
 ```bash
-docker compose exec -T db pg_dump -U anime anime > backup-$(date +%F).sql
+cd ~/ani-tracker
+sudo docker compose logs --tail 80 api      # what the website/API is doing
+sudo docker compose logs --tail 80 worker   # syncing
+sudo docker compose exec -T db pg_dump -U anime anime > backup-$(date +%F).sql   # back up the database
 ```
 
 ## 4. Build the Android release
@@ -68,7 +74,7 @@ android/create-upload-key.sh
 Choose a strong password and back up `~/.android/ani-tracker-upload.jks` with it.
 
 ```bash
-android/build-release.sh https://anime.example.com
+android/build-release.sh https://ani.example.com
 ```
 
 This produces `android/app/build/outputs/bundle/release/app-release.aab`. Commit your changes before each
@@ -87,8 +93,8 @@ a brand name in it, change `applicationId` (and the sign-in link scheme in `Andr
    before they can apply for production.
 4. Fill in the store listing (512×512 icon, 1024×500 feature graphic, phone screenshots), content rating and
    **Data safety** form. Give these two links:
-   - Privacy policy: `https://anime.example.com/privacy`
-   - Account deletion: `https://anime.example.com/delete-account`
+   - Privacy policy: `https://ani.example.com/privacy`
+   - Account deletion: `https://ani.example.com/delete-account`
 
 ## Before charging money or going big
 
