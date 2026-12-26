@@ -47,9 +47,9 @@ async def explore_filters(user: CurrentUser, session: DB):
 Source = Literal["anilist", "mal"]
 
 
-async def _mal_sections(session: DB, user_id: int) -> list[dict]:
-    season, year = anilist.current_season()
-    nseason, nyear = anilist.next_season()
+async def _mal_sections(session: DB, user_id: int, now) -> list[dict]:
+    season, year = anilist.current_season(now)
+    nseason, nyear = anilist.next_season(now)
     specs = {
         "top_airing": ("Top airing", {"status": "RELEASING", "sort": "score"}),
         "this_season": (f"Popular this season · {season.title()} {year}",
@@ -75,10 +75,11 @@ async def _mal_sections(session: DB, user_id: int) -> list[dict]:
 
 @router.get("/explore/sections")
 async def explore_sections(user: CurrentUser, session: DB, source: Source = "anilist"):
+    now = anilist.user_now(user.timezone)
     if source == "mal":
-        return await _mal_sections(session, user.id)
-    season, year = anilist.current_season()
-    nseason, nyear = anilist.next_season()
+        return await _mal_sections(session, user.id, now)
+    season, year = anilist.current_season(now)
+    nseason, nyear = anilist.next_season(now)
     specs = {
         "trending": ("Trending now", {"sort": "trending"}),
         "this_season": (f"Popular this season · {season.title()} {year}",

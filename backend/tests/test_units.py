@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
-from app.services.anilist import build_explore_variables, current_season, next_season
+from app.services.anilist import build_explore_variables, current_season, next_season, user_now
 from app.services.matching import parse_id_map
 from app.services.recommend import Candidate, Taste, rank_candidates
 from app.services.stats import EntryRow, LogRow, aggregate
@@ -82,10 +82,35 @@ def test_explore_variables_search_sorts_by_relevance():
     assert build_explore_variables(per_page=500)["perPage"] == 50
 
 
-def test_seasons():
-    assert current_season(datetime(2026, 12, 9, tzinfo=timezone.utc)) == ("WINTER", 2027)
-    assert current_season(datetime(2026, 4, 1, tzinfo=timezone.utc)) == ("SPRING", 2026)
-    assert next_season(datetime(2026, 10, 1, tzinfo=timezone.utc)) == ("WINTER", 2027)
+# Anime seasons are calendar quarters (when shows premiere), not weather seasons.
+SEASON_OF_MONTH = {1: "WINTER", 2: "WINTER", 3: "WINTER", 4: "SPRING", 5: "SPRING", 6: "SPRING",
+                   7: "SUMMER", 8: "SUMMER", 9: "SUMMER", 10: "FALL", 11: "FALL", 12: "FALL"}
+NEXT = {"WINTER": "SPRING", "SPRING": "SUMMER", "SUMMER": "FALL", "FALL": "WINTER"}
+
+
+def test_every_month_is_in_the_right_season():
+    for month, season in SEASON_OF_MONTH.items():
+        for day in (1, 15, 28):
+            when = datetime(2026, month, day, 12, tzinfo=timezone.utc)
+            assert current_season(when) == (season, 2026), when
+            next_year = 2027 if season == "FALL" else 2026
+            assert next_season(when) == (NEXT[season], next_year), when
+
+
+def test_december_is_still_fall():
+    late_dec = datetime(2026, 12, 31, 23, 59, tzinfo=timezone.utc)
+    assert current_season(late_dec) == ("FALL", 2026)
+    assert next_season(late_dec) == ("WINTER", 2027)
+    assert current_season(datetime(2027, 1, 1, tzinfo=timezone.utc)) == ("WINTER", 2027)
+    assert next_season(datetime(2027, 1, 1, tzinfo=timezone.utc)) == ("SPRING", 2027)
+
+
+def test_season_changes_at_the_users_midnight():
+    from zoneinfo import ZoneInfo
+    utc_new_year_eve = datetime(2026, 12, 31, 20, 0, tzinfo=timezone.utc)
+    assert current_season(utc_new_year_eve.astimezone(ZoneInfo("Asia/Tokyo"))) == ("WINTER", 2027)  # already Jan 1
+    assert current_season(utc_new_year_eve.astimezone(ZoneInfo("America/New_York"))) == ("FALL", 2026)
+    assert user_now("Not/AZone").tzinfo is not None  # bad timezone: falls back to UTC
 
 
 # ---------------------------------------------------------------- stats

@@ -5,6 +5,7 @@ import logging
 import time
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from sqlalchemy import delete, select
@@ -215,17 +216,26 @@ async def ensure_anime(session: AsyncSession, ids: list[int], max_age_days: int 
 
 
 def current_season(now: datetime | None = None) -> tuple[str, int]:
+    """The anime season airing now. Seasons follow when shows premiere, not the weather:
+    Winter = January-March, Spring = April-June, Summer = July-September, Fall = October-December.
+    So December is still Fall of that year (AniList and MyAnimeList use the same quarters).
+    """
     now = now or datetime.now(timezone.utc)
-    m = now.month
-    season = "WINTER" if m in (12, 1, 2) else "SPRING" if m <= 5 else "SUMMER" if m <= 8 else "FALL"
-    year = now.year + 1 if m == 12 else now.year
-    return season, year
+    return SEASONS[(now.month - 1) // 3], now.year
 
 
 def next_season(now: datetime | None = None) -> tuple[str, int]:
     season, year = current_season(now)
     idx = SEASONS.index(season)
     return (SEASONS[(idx + 1) % 4], year + 1 if idx == 3 else year)
+
+
+def user_now(tz_name: str | None) -> datetime:
+    """Now, in the user's timezone, so the season changes at their midnight on 1 January, April, July, October."""
+    try:
+        return datetime.now(ZoneInfo(tz_name or "UTC"))
+    except (ZoneInfoNotFoundError, ValueError):
+        return datetime.now(timezone.utc)
 
 
 EXPLORE_QUERY = MEDIA_FIELDS + """
